@@ -322,6 +322,37 @@ class TestContextManager(unittest.TestCase):
         assert list(results) == ["a", "b", "c"]
 
     @asynctest
+    async def test_shared_async_retrying_call_during_async_retry(self) -> None:
+        # A direct call on a shared AsyncRetrying that finishes while another
+        # call's async retry predicate is suspended must not end that other
+        # call early.
+        entered = asyncio.Event()
+        release = asyncio.Event()
+        calls = {"a": 0, "b": 0}
+
+        async def retry_failed(state: RetryCallState) -> bool:
+            if state.args == ("a",) and state.attempt_number == 1:
+                entered.set()
+                await release.wait()
+            assert state.outcome is not None
+            return state.outcome.failed
+
+        async def target(name: str) -> str:
+            calls[name] += 1
+            if name == "a" and calls[name] == 1:
+                raise ValueError("retry once")
+            return name
+
+        shared = tasyncio.AsyncRetrying(retry=retry_failed, stop=stop_after_attempt(3))
+        first: asyncio.Future[str] = asyncio.ensure_future(shared(target, "a"))
+        await asyncio.wait_for(entered.wait(), 3)
+        second: str = await shared(target, "b")
+        release.set()
+        assert await asyncio.wait_for(first, 3) == "a"
+        assert second == "b"
+        assert calls == {"a": 2, "b": 1}
+
+    @asynctest
     async def test_do_max_attempts(self) -> None:
         attempts = 0
         retrying = tasyncio.AsyncRetrying(stop=stop_after_attempt(3))

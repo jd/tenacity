@@ -1869,6 +1869,29 @@ class TestBeforeAfterAttempts(unittest.TestCase):
 
         self.assertTrue(TestBeforeAfterAttempts._attempt_number == 2)
 
+    def test_after_callback_reuses_same_retrying(self) -> None:
+        # An inner call on the same Retrying instance from inside the after
+        # callback must not reset the outer call's retry state.
+        calls = {"outer": 0, "inner": 0}
+
+        def inner() -> str:
+            calls["inner"] += 1
+            return "inner-ok"
+
+        def _after(retry_state: RetryCallState) -> None:
+            assert shared(inner) == "inner-ok"
+
+        def outer() -> str:
+            calls["outer"] += 1
+            if calls["outer"] == 1:
+                raise ValueError("fail once")
+            return "outer-ok"
+
+        shared = Retrying(stop=tenacity.stop_after_attempt(3), after=_after)
+
+        self.assertEqual(shared(outer), "outer-ok")
+        self.assertEqual(calls, {"outer": 2, "inner": 1})
+
     def test_before_sleep(self) -> None:
         def _before_sleep(retry_state: RetryCallState) -> None:
             self.assertGreater(retry_state.next_action.sleep, 0)  # type: ignore[union-attr]
