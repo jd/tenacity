@@ -1,0 +1,7 @@
+---
+fixes:
+  - |
+    ``get_callback_name`` now resolves a ``functools.partial`` to the callable
+    it wraps. The messages emitted by ``before_log``, ``after_log`` and
+    ``before_sleep_log`` name the retried function again instead of embedding
+    the partial's memory address and every argument it has bound.
