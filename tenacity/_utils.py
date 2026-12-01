@@ -86,6 +86,11 @@ def get_callback_name(cb: typing.Callable[..., typing.Any]) -> str:
 
     If no name can be produced ``repr(cb)`` is called and returned.
     """
+    # A ``functools.partial`` has no name of its own: ``repr()`` would render
+    # the wrapped callable's address and every bound argument instead, so
+    # resolve the callable it wraps first, like ``is_coroutine_callable``.
+    while isinstance(cb, functools.partial):
+        cb = cb.func
     segments = []
     try:
         segments.append(cb.__qualname__)

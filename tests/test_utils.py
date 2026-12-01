@@ -55,3 +55,14 @@ def test_find_ordinal() -> None:
     assert _utils.find_ordinal(111) == "th"
     assert _utils.find_ordinal(112) == "th"
     assert _utils.find_ordinal(113) == "th"
+
+
+def test_get_callback_name_unwraps_partial() -> None:
+    """A partial must be named after the callable it wraps."""
+
+    def do_thing(value: int) -> int:
+        return value
+
+    bound = functools.partial(do_thing, 42)
+
+    assert _utils.get_callback_name(bound) == _utils.get_callback_name(do_thing)
