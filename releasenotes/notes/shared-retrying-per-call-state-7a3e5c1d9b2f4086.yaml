@@ -1,0 +1,7 @@
+---
+fixes:
+  - |
+    A single `Retrying` or `AsyncRetrying` instance can now be shared by
+    concurrent asyncio tasks, or called again from its own callbacks, without
+    one call overwriting another's retry state. Before, an overlapping call
+    could make the outer call stop after one attempt and return `None`.
