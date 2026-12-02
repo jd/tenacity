@@ -584,6 +584,30 @@ using the `retry_with` function attached to the wrapped function:
 ``retry_with`` returns a new wrapper. Read the statistics from the wrapper you
 called; the original function's statistics do not describe that call.
 
+When another function already calls the decorated function, use a retry
+context to adjust that call's stop or wait strategy:
+
+.. testcode::
+
+    @retry(stop=stop_after_attempt(5))
+    def fetch():
+        raise OSError("temporarily unavailable")
+
+    def run_job():
+        return fetch()
+
+    with fetch.retry_context(stop=stop_after_attempt(2)):
+        try:
+            run_job()
+        except RetryError as exc:
+            assert exc.last_attempt.attempt_number == 2
+
+Use ``tenacity.retry_context(...)`` to apply the same settings to all
+``@retry`` functions called in the current context. Each call takes its
+settings when it starts. Nested contexts inherit omitted settings and restore
+the previous ones on exit. Asyncio tasks inherit the context in which they
+are created.
+
 If you want to use variables to set up the retry parameters, you don't have
 to use the `retry` decorator - you can instead use `Retrying` directly:
 

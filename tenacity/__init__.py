@@ -24,6 +24,8 @@ import typing as t
 import warnings
 from abc import ABC, abstractmethod
 from concurrent import futures
+from contextlib import AbstractContextManager, contextmanager
+from contextvars import ContextVar
 
 from . import _utils
 from ._utils import override
@@ -180,7 +182,45 @@ class RetryAction(BaseAction):
         self.sleep = float(sleep)
 
 
-_unset = object()
+class _Unset:
+    pass
+
+
+_unset = _Unset()
+
+
+class _RetryScope(t.NamedTuple):
+    owner: object
+    stop: "StopBaseT | _Unset"
+    wait: "WaitBaseT | _Unset | t.Literal[0] | None"
+
+
+_retry_scopes: ContextVar[tuple[_RetryScope, ...]] = ContextVar(
+    "tenacity_retry_scopes", default=()
+)
+
+
+@contextmanager
+def _retry_context(
+    owner: object,
+    *,
+    stop: "StopBaseT | _Unset" = _unset,
+    wait: "WaitBaseT | _Unset | t.Literal[0] | None" = _unset,
+) -> t.Iterator[None]:
+    token = _retry_scopes.set(_retry_scopes.get() + (_RetryScope(owner, stop, wait),))
+    try:
+        yield
+    finally:
+        _retry_scopes.reset(token)
+
+
+def retry_context(
+    *,
+    stop: "StopBaseT | _Unset" = _unset,
+    wait: "WaitBaseT | _Unset | t.Literal[0] | None" = _unset,
+) -> AbstractContextManager[None]:
+    """Override stop and wait for decorated calls made in this context."""
+    return _retry_context(None, stop=stop, wait=wait)
 
 
 def _first_set(first: t.Any | object, second: t.Any) -> t.Any:
@@ -378,6 +418,19 @@ class BaseRetrying(ABC):
             self._local.iter_state = IterState()
         return self._local.iter_state  # type: ignore[no-any-return]
 
+    def _copy_for_call(self, owner: object) -> "Self":
+        scopes = _retry_scopes.get()
+        if not scopes:
+            return self.copy()
+        overrides: dict[str, object] = {}
+        for scope in scopes:
+            if scope.owner is None or scope.owner is owner:
+                if scope.stop is not _unset:
+                    overrides["stop"] = scope.stop
+                if scope.wait is not _unset:
+                    overrides["wait"] = scope.wait
+        return self.copy(**overrides)
+
     def wraps(self, f: t.Callable[P, R]) -> "_RetryDecorated[P, R]":
         """Wrap a function for retrying.
 
@@ -392,7 +445,7 @@ class BaseRetrying(ABC):
                 return f(*args, **kw)
             # Always create a copy to prevent overwriting the local contexts when
             # calling the same wrapped functions multiple times in the same stack
-            copy = self.copy()
+            copy = self._copy_for_call(wrapped_f)
             # Reuse the same statistics dict rather than rebinding the attribute
             # so that the stats stay visible through additional decorators that
             # copy attributes via functools.wraps (which copies the reference to
@@ -409,6 +462,7 @@ class BaseRetrying(ABC):
         # Preserve attributes
         wrapped_f.retry = self  # type: ignore[attr-defined]
         wrapped_f.retry_with = retry_with  # type: ignore[attr-defined]
+        wrapped_f.retry_context = functools.partial(_retry_context, wrapped_f)  # type: ignore[attr-defined]
         wrapped_f.statistics = {}  # type: ignore[attr-defined]
 
         return t.cast("_RetryDecorated[P, R]", wrapped_f)
@@ -692,6 +746,13 @@ class _RetryDecorated(t.Protocol[P, R]):
 
     def retry_with(self, *args: t.Any, **kwargs: t.Any) -> "_RetryDecorated[P, R]": ...
 
+    def retry_context(
+        self,
+        *,
+        stop: "StopBaseT | _Unset" = ...,
+        wait: "WaitBaseT | _Unset | t.Literal[0] | None" = ...,
+    ) -> AbstractContextManager[None]: ...
+
     def __call__(self, *args: P.args, **kwargs: P.kwargs) -> R: ...
 
     # Without an explicit `__get__`, type checkers treat `_RetryDecorated` as a
@@ -839,6 +900,7 @@ __all__ = [
     "retry_always",
     "retry_any",
     "retry_base",
+    "retry_context",
     "retry_if_exception",
     "retry_if_exception_cause_type",
     "retry_if_exception_message",

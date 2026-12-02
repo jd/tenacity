@@ -1,0 +1,7 @@
+---
+features:
+  - |
+    Use ``fn.retry_context()`` to change the stop or wait strategy for calls
+    to a decorated function in the current context. Use
+    ``tenacity.retry_context()`` to apply the settings to all decorated
+    functions in that context.

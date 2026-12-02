@@ -220,7 +220,7 @@ class AsyncRetrying(BaseRetrying):
                 return await fn(*args, **kwargs)  # type: ignore[misc]
             # Always create a copy to prevent overwriting the local contexts when
             # calling the same wrapped functions multiple times in the same stack
-            copy = self.copy()
+            copy = self._copy_for_call(wrapped)
             # Reuse the same statistics dict rather than rebinding the attribute
             # so that the stats stay visible through additional decorators that
             # copy attributes via functools.wraps (which copies the reference to
@@ -234,6 +234,7 @@ class AsyncRetrying(BaseRetrying):
         # Preserve attributes
         async_wrapped.retry = self  # type: ignore[attr-defined]
         async_wrapped.retry_with = wrapped.retry_with  # type: ignore[attr-defined]
+        async_wrapped.retry_context = wrapped.retry_context  # type: ignore[attr-defined]
         async_wrapped.statistics = {}  # type: ignore[attr-defined]
 
         return t.cast("_RetryDecorated[P, R]", async_wrapped)
