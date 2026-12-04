@@ -1579,6 +1579,24 @@ class TestDecoratorWrapper(unittest.TestCase):
         h = retrying.wraps(Hello())
         self.assertEqual(h(), "Hello")
 
+    def test_strategy_passed_positionally_raises(self) -> None:
+        """A strategy passed positionally to retry() is rejected up front.
+
+        `@retry(stop_after_attempt(3))` used to treat the strategy as the
+        function to retry: decorating then looped forever (retry/stop
+        strategies) or replaced the function with a number (wait strategies).
+        """
+        strategies: list[tuple[str, typing.Any]] = [
+            ("retry", tenacity.retry_if_exception_type(ValueError)),
+            ("stop", tenacity.stop_after_attempt(3)),
+            ("wait", tenacity.wait_fixed(1)),
+        ]
+        for kind, strategy in strategies:
+            with self.subTest(kind=kind):
+                name = type(strategy).__name__
+                with pytest.raises(TypeError, match=rf"retry\({kind}={name}\("):
+                    retry(strategy)
+
     def test_retry_function_attributes(self) -> None:
         """Test that the wrapped function attributes are exposed as intended.
 

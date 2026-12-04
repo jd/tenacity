@@ -21,7 +21,6 @@ import sys
 import threading
 import time
 import typing as t
-import warnings
 from abc import ABC, abstractmethod
 from concurrent import futures
 
@@ -64,6 +63,7 @@ from .stop import (
     stop_after_delay,
     stop_all,
     stop_any,
+    stop_base,
     stop_before_delay,
     stop_never,
     stop_when_event_set,
@@ -71,6 +71,7 @@ from .stop import (
 
 # Import all built-in wait strategies for easier usage.
 from .wait import (
+    wait_base,
     wait_chain,
     wait_combine,
     wait_exception,
@@ -781,12 +782,23 @@ def retry(*dargs: t.Any, **dkw: t.Any) -> t.Any:
         return retry()(dargs[0])
 
     def wrap(f: t.Callable[P, R]) -> _RetryDecorated[P, R]:
-        if isinstance(f, retry_base):
-            warnings.warn(
-                f"Got retry_base instance ({f.__class__.__name__}) as callable argument, "
-                f"this will probably hang indefinitely (did you mean retry={f.__class__.__name__}(...)?)",
-                stacklevel=2,
-            )
+        # A strategy passed positionally (`@retry(stop_after_attempt(3))`)
+        # lands here as the function to wrap. Retrying it calls the strategy
+        # with the decorated function as its `retry_state`, which either fails
+        # and gets retried forever or silently replaces the function with the
+        # strategy's return value, so refuse it outright.
+        for kind, base in (
+            ("retry", retry_base),
+            ("stop", stop_base),
+            ("wait", wait_base),
+        ):
+            if isinstance(f, base):
+                name = f.__class__.__name__
+                raise TypeError(
+                    f"retry() got a {kind} strategy ({name}) as the function "
+                    f"to wrap; pass it by keyword instead: "
+                    f"retry({kind}={name}(...))"
+                )
         r: BaseRetrying
         sleep = dkw.get("sleep")
         if _utils.is_coroutine_callable(f) or (
