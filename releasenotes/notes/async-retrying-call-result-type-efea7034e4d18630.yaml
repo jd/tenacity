@@ -1,0 +1,8 @@
+---
+fixes:
+  - |
+    Calling an ``AsyncRetrying`` object directly, as in
+    ``await AsyncRetrying(...)(fn, *args)``, is now typed to return ``fn``'s
+    result type. Type checkers previously could not infer the result (mypy
+    asked for an annotation and then accepted any type), and rejected a
+    synchronous ``fn``, which ``AsyncRetrying`` supports at runtime.

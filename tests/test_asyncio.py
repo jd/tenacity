@@ -108,6 +108,29 @@ class TestAsyncio(unittest.TestCase):
         assert thing.counter == thing.count
 
     @asynctest
+    async def test_call_result_type(self) -> None:
+        """Awaiting an AsyncRetrying call gives the function's result type.
+
+        The annotations are the assertions; mypy checks them over this file.
+        Should the result decay to Any, the mismatch below would stop being an
+        error and warn_unused_ignores would fail the type check.
+        """
+
+        async def async_number() -> int:
+            return 1
+
+        def sync_number() -> int:
+            return 2
+
+        retrying = AsyncRetrying()
+        from_async = await retrying(async_number)
+        from_sync = await retrying(sync_number)
+        _async_result: int = from_async
+        _sync_result: int = from_sync
+        _mismatch: str = from_async  # type: ignore[assignment]
+        assert (from_async, from_sync) == (1, 2)
+
+    @asynctest
     async def test_stop_after_attempt(self) -> None:
         thing = NoIOErrorAfterCount(2)
         try:
