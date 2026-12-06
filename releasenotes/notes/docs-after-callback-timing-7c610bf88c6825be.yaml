@@ -1,0 +1,3 @@
+---
+fixes:
+  - Clarify when the ``after`` callback runs and what the elapsed-time example logs.

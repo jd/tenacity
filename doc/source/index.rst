@@ -327,7 +327,9 @@ by using the before callback function:
     def raise_my_exception():
         raise MyException("Fail")
 
-In the same spirit, It's possible to execute after a call that failed:
+The ``after`` callback runs after each retryable outcome. This includes
+return values selected by ``retry_if_result`` and the final retryable outcome
+when the stop condition is met.
 
 .. testcode::
 
@@ -342,9 +344,8 @@ In the same spirit, It's possible to execute after a call that failed:
     def raise_my_exception():
         raise MyException("Fail")
 
-It's also possible to only log failures that are going to be retried. Normally
-retries happen after a wait interval, so the keyword argument is called
-``before_sleep``:
+To log only when another attempt is scheduled, use the ``before_sleep``
+callback. It runs before the wait interval:
 
 .. testcode::
 
@@ -424,7 +425,7 @@ Its most useful attributes are:
 * ``idle_for`` — cumulative seconds spent sleeping between attempts
 * ``start_time`` — :func:`time.monotonic` timestamp of the first attempt
 
-For example, to log the total elapsed time after all retries:
+For example, to log the elapsed time after each retryable outcome:
 
 .. testcode::
 
@@ -435,7 +436,8 @@ For example, to log the total elapsed time after all retries:
     logger = logging.getLogger(__name__)
 
     def log_elapsed(retry_state):
-        logger.info('Finished after %.3fs', retry_state.seconds_since_start)
+        logger.info('Attempt %s ended after %.3fs',
+                    retry_state.attempt_number, retry_state.seconds_since_start)
 
     @retry(stop=stop_after_attempt(3), after=log_elapsed)
     def raise_my_exception():
