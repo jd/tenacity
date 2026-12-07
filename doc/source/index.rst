@@ -777,7 +777,9 @@ Contribute
    **main** branch (or branch off of it).
 #. Write a test which shows that the bug was fixed or that the feature works as
    expected.
-#. Add a `changelog <#Changelogs>`_
+#. Create a release note with ``uv run poe reno new <slug>``, replacing
+   ``<slug>`` with a short name such as ``fix-retry-delay``. Edit the generated
+   YAML file in ``releasenotes/notes/`` to describe the change for users.
 #. Make the docs better (or more detailed, or more easier to read, or ...)
 
 Running the test suite locally::
