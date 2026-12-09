@@ -689,21 +689,28 @@ With async code you can use AsyncRetrying.
       except RetryError:
           pass
 
-In both cases, you may want to set the result to the attempt so it's available
-in retry strategies like ``retry_if_result``. This can be done accessing the
-``retry_state`` property:
+In both cases, call ``attempt.retry_state.set_result(...)`` after the context
+manager exits so retry strategies such as ``retry_if_result`` can see the value.
+In this example, the first two results cause a retry and the third is returned.
 
 .. testcode::
 
-    from tenacity import AsyncRetrying, retry_if_result
+    import asyncio
+
+    from tenacity import AsyncRetrying, retry_if_result, stop_after_attempt
 
     async def function():
-       async for attempt in AsyncRetrying(retry=retry_if_result(lambda x: x < 3)):
-           with attempt:
-               result = 1  # Some complex calculation, function call, etc.
-           if not attempt.retry_state.outcome.failed:
-               attempt.retry_state.set_result(result)
-       return result
+        async for attempt in AsyncRetrying(
+            retry=retry_if_result(lambda result: result < 3),
+            stop=stop_after_attempt(3),
+        ):
+            with attempt:
+                result = attempt.retry_state.attempt_number
+            if not attempt.retry_state.outcome.failed:
+                attempt.retry_state.set_result(result)
+        return result
+
+    assert asyncio.run(function()) == 3
 
 Async and retry
 ~~~~~~~~~~~~~~~
