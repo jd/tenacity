@@ -108,6 +108,46 @@ class TestAsyncio(unittest.TestCase):
         assert thing.counter == thing.count
 
     @asynctest
+    async def test_call_result_type(self) -> None:
+        """Awaiting an AsyncRetrying call gives the function's result type.
+
+        The annotations are the assertions; mypy checks them over this file.
+        Should the result decay to Any, the mismatch below would stop being an
+        error and warn_unused_ignores would fail the type check.
+        """
+
+        async def async_number() -> int:
+            return 1
+
+        def sync_number() -> int:
+            return 2
+
+        retrying = AsyncRetrying()
+        from_async = await retrying(async_number)
+        from_sync = await retrying(sync_number)
+        _async_result: int = from_async
+        _sync_result: int = from_sync
+        _mismatch: str = from_async  # type: ignore[assignment]
+        assert (from_async, from_sync) == (1, 2)
+
+    @asynctest
+    async def test_call_result_type_sync_returning_awaitable(self) -> None:
+        """A sync function returning an awaitable gets that awaitable back.
+
+        Only coroutine functions are awaited at runtime, so the result type
+        must be the returned Future, not the value it resolves to.
+        """
+        future: asyncio.Future[int] = asyncio.get_running_loop().create_future()
+        future.set_result(3)
+
+        def sync_future() -> asyncio.Future[int]:
+            return future
+
+        result = await AsyncRetrying()(sync_future)
+        _future_result: asyncio.Future[int] = result
+        assert result is future
+
+    @asynctest
     async def test_stop_after_attempt(self) -> None:
         thing = NoIOErrorAfterCount(2)
         try:
