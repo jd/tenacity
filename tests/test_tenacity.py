@@ -1597,6 +1597,12 @@ class TestDecoratorWrapper(unittest.TestCase):
                 with pytest.raises(TypeError, match=rf"retry\({kind}={name}\("):
                     retry(strategy)
 
+    def test_strategy_wrapped_explicitly_still_allowed(self) -> None:
+        """Only the bare positional form is rejected, not explicit wrapping."""
+        wrapped = retry(stop=tenacity.stop_after_attempt(2))(tenacity.wait_fixed(1))
+        state = RetryCallState(Retrying(), fn=None, args=(), kwargs={})
+        self.assertEqual(wrapped(state), 1)
+
     def test_retry_function_attributes(self) -> None:
         """Test that the wrapped function attributes are exposed as intended.
 
