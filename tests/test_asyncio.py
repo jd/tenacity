@@ -131,6 +131,23 @@ class TestAsyncio(unittest.TestCase):
         assert (from_async, from_sync) == (1, 2)
 
     @asynctest
+    async def test_call_result_type_sync_returning_awaitable(self) -> None:
+        """A sync function returning an awaitable gets that awaitable back.
+
+        Only coroutine functions are awaited at runtime, so the result type
+        must be the returned Future, not the value it resolves to.
+        """
+        future: asyncio.Future[int] = asyncio.get_running_loop().create_future()
+        future.set_result(3)
+
+        def sync_future() -> asyncio.Future[int]:
+            return future
+
+        result = await AsyncRetrying()(sync_future)
+        _future_result: asyncio.Future[int] = result
+        assert result is future
+
+    @asynctest
     async def test_stop_after_attempt(self) -> None:
         thing = NoIOErrorAfterCount(2)
         try:

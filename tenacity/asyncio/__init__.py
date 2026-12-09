@@ -112,7 +112,7 @@ class AsyncRetrying(BaseRetrying):
     @t.overload  # type: ignore[override]
     async def __call__(
         self,
-        fn: t.Callable[..., t.Awaitable[WrappedFnReturnT]],
+        fn: t.Callable[..., t.Coroutine[t.Any, t.Any, WrappedFnReturnT]],
         *args: t.Any,
         **kwargs: t.Any,
     ) -> WrappedFnReturnT: ...
