@@ -604,6 +604,15 @@ class TestWaitConditions(unittest.TestCase):
             else:
                 self._assert_range(w, 8, 9)
 
+    def test_wait_chain_with_plain_callable(self) -> None:
+        # A plain callable wait strategy receives the state positionally; wait_chain
+        # must call it that way too, like wait_combine does. See #780.
+        def my_wait(rs: tenacity.RetryCallState) -> float:
+            return float(rs.attempt_number)
+
+        r = Retrying(wait=tenacity.wait_chain(tenacity.wait_fixed(0), my_wait))
+        self.assertEqual(r.wait(make_retry_state(2, 1)), 2.0)
+
     def test_wait_chain_multiple_invocations(self) -> None:
         sleep_intervals: list[float] = []
         r = Retrying(
