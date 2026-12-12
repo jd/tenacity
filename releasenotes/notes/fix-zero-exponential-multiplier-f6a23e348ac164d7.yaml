@@ -1,0 +1,6 @@
+---
+fixes:
+  - |
+    An exponential wait with a zero multiplier no longer falls back to the
+    maximum delay when the unscaled power would overflow. Configured minimum
+    waits and jitter still apply.
