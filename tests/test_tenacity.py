@@ -373,6 +373,19 @@ class TestWaitConditions(unittest.TestCase):
         r = Retrying(wait=tenacity.wait_exponential(multiplier=1e300, max=1e-100))
         self.assertEqual(r.wait(make_retry_state(1, 0)), 1e-100)
 
+    def test_exponential_zero_multiplier_at_large_attempt(self) -> None:
+        state = make_retry_state(1025, 0)
+        wait = tenacity.wait_exponential(multiplier=0, exp_base=2.0, max=60)
+        self.assertEqual(wait(state), 0)
+        wait_with_min = tenacity.wait_exponential(
+            multiplier=0, exp_base=2.0, min=5, max=60
+        )
+        self.assertEqual(wait_with_min(state), 5)
+        random_wait = tenacity.wait_random_exponential(
+            multiplier=0, exp_base=2.0, min=5, max=60
+        )
+        self.assertEqual(random_wait(state), 5)
+
     def test_exponential_with_min_wait(self) -> None:
         r = Retrying(wait=tenacity.wait_exponential(min=20))
         self.assertEqual(r.wait(make_retry_state(1, 0)), 20)
@@ -730,6 +743,15 @@ class TestWaitConditions(unittest.TestCase):
         self.assertEqual(fn(make_retry_state(2, 0)), 20)
         self.assertEqual(fn(make_retry_state(3, 0)), 40)
         self.assertEqual(fn(make_retry_state(4, 0)), 60)
+
+    def test_wait_exponential_jitter_zero_multiplier_at_large_attempt(self) -> None:
+        state = make_retry_state(1025, 0)
+        wait = tenacity.wait_exponential_jitter(
+            multiplier=0, exp_base=2.0, max=60, jitter=4
+        )
+        with mock.patch("tenacity.wait.random.uniform", return_value=2.5) as uniform:
+            self.assertEqual(wait(state), 2.5)
+            uniform.assert_called_once_with(0, 4)
 
     def test_wait_exponential_jitter_initial_deprecated(self) -> None:
         with self.assertWarns(DeprecationWarning):

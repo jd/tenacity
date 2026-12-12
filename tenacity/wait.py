@@ -225,6 +225,9 @@ class wait_exponential(wait_base):
 
     @override
     def __call__(self, retry_state: "RetryCallState") -> float:
+        if self.multiplier == 0:
+            return max(0, self.min)
+
         exponent = retry_state.attempt_number - 1
         if (
             self.multiplier > 0
@@ -319,6 +322,9 @@ class wait_exponential_jitter(wait_base):
     @override
     def __call__(self, retry_state: "RetryCallState") -> float:
         jitter = random.uniform(0, self.jitter)
+        if self.multiplier == 0:
+            return max(max(0, self.min), min(jitter, self.max))
+
         try:
             exp = self.exp_base ** (retry_state.attempt_number - 1)
             result = self.multiplier * exp + jitter
