@@ -1,0 +1,7 @@
+---
+fixes:
+  - |
+    ``AsyncRetrying`` no longer raises ``TypeError`` when its ``sleep``
+    callback is a regular function, such as a no-op or one that records the
+    requested delays. The result is awaited only when it is awaitable. A
+    blocking sleep such as ``time.sleep`` would still block the event loop.
