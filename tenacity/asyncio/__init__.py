@@ -16,6 +16,7 @@
 # limitations under the License.
 
 import functools
+import inspect
 import sys
 import typing as t
 
@@ -73,6 +74,8 @@ def _portable_async_sleep(seconds: float) -> t.Awaitable[None]:
 
 
 class AsyncRetrying(BaseRetrying):
+    sleep: t.Callable[[int | float], t.Awaitable[None] | None]
+
     def __init__(
         self,
         sleep: t.Callable[
@@ -136,7 +139,9 @@ class AsyncRetrying(BaseRetrying):
                     retry_state.set_result(result)
             elif isinstance(do, DoSleep):
                 retry_state.prepare_for_next_attempt()
-                await self.sleep(do)  # type: ignore[misc]
+                sleep_result = self.sleep(do)
+                if inspect.isawaitable(sleep_result):
+                    await sleep_result
             else:
                 return do  # type: ignore[no-any-return]
 
@@ -203,7 +208,9 @@ class AsyncRetrying(BaseRetrying):
                 return AttemptManager(retry_state=self._retry_state)
             if isinstance(do, DoSleep):
                 self._retry_state.prepare_for_next_attempt()
-                await self.sleep(do)  # type: ignore[misc]
+                sleep_result = self.sleep(do)
+                if inspect.isawaitable(sleep_result):
+                    await sleep_result
             else:
                 raise StopAsyncIteration
 

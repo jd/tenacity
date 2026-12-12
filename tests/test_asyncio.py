@@ -658,5 +658,60 @@ class TestSyncFunctionWithAsyncSleep(unittest.TestCase):
         assert mock_sleep.await_count == 2
 
 
+class TestAsyncRetryingSleepCallbacks(unittest.TestCase):
+    async def _retry_with_sleep(self, sleep: Callable[[float], Any]) -> None:
+        thing = NoIOErrorAfterCount(2)
+        retrying = AsyncRetrying(sleep=sleep, wait=wait_fixed(1))
+        assert await retrying(_async_function, thing) is True
+
+    @asynctest
+    async def test_sync_sleep_returning_none(self) -> None:
+        slept: list[float] = []
+        await self._retry_with_sleep(slept.append)
+        assert slept == [1, 1]
+
+    @asynctest
+    async def test_async_sleep(self) -> None:
+        mock_sleep = mock.AsyncMock()
+        await self._retry_with_sleep(mock_sleep)
+        assert mock_sleep.await_count == 2
+
+    @asynctest
+    async def test_sync_sleep_returning_awaitable(self) -> None:
+        mock_sleep = mock.AsyncMock()
+        await self._retry_with_sleep(lambda seconds: mock_sleep(seconds))
+        assert mock_sleep.await_count == 2
+
+    @asynctest
+    async def test_sync_sleep_returning_value(self) -> None:
+        slept: list[float] = []
+
+        def sleep(seconds: float) -> float:
+            slept.append(seconds)
+            return seconds
+
+        await self._retry_with_sleep(sleep)
+        assert slept == [1, 1]
+
+    @asynctest
+    async def test_sync_sleep_in_async_for(self) -> None:
+        slept: list[float] = []
+        thing = NoIOErrorAfterCount(2)
+        async for attempt in AsyncRetrying(sleep=slept.append, wait=wait_fixed(1)):
+            with attempt:
+                await _async_function(thing)
+        assert slept == [1, 1]
+
+    @asynctest
+    async def test_awaitable_return_value_is_unchanged(self) -> None:
+        future: asyncio.Future[int] = asyncio.get_running_loop().create_future()
+        future.set_result(42)
+
+        async def returns_future() -> asyncio.Future[int]:
+            return future
+
+        assert await AsyncRetrying()(returns_future) is future
+
+
 if __name__ == "__main__":
     unittest.main()
