@@ -1,0 +1,5 @@
+---
+fixes:
+  - "``wait_chain`` now calls the selected wait strategy positionally, the way
+    every other wait strategy is called, so a strategy whose parameter is not
+    named ``retry_state`` no longer raises ``TypeError``."
