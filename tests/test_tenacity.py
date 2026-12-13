@@ -629,6 +629,28 @@ class TestWaitConditions(unittest.TestCase):
         with self.assertRaises(ValueError):
             Retrying(wait=tenacity.wait_chain())
 
+    def test_wait_chain_calls_strategy_positionally(self) -> None:
+        # Like any other wait strategy, the chained one is called with the
+        # retry state positionally, so a parameter named something other than
+        # retry_state must still work.
+        def my_wait(rs: tenacity.RetryCallState) -> float:
+            return 0.0
+
+        sleep_intervals: list[float] = []
+        r = Retrying(
+            sleep=sleep_intervals.append,
+            wait=tenacity.wait_chain(tenacity.wait_fixed(0), my_wait),
+            stop=tenacity.stop_after_attempt(3),
+            retry=tenacity.retry_if_result(lambda x: x == 1),
+        )
+
+        @r.wraps
+        def always_return_1() -> int:
+            return 1
+
+        self.assertRaises(tenacity.RetryError, always_return_1)
+        self.assertEqual(sleep_intervals, [0.0, 0.0])
+
     def test_wait_random_exponential(self) -> None:
         fn = tenacity.wait_random_exponential(0.5, 60.0)
 
