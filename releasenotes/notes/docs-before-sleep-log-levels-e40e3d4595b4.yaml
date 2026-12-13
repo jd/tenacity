@@ -1,0 +1,3 @@
+fixes:
+  - Correct the before_sleep documentation example to log at INFO before
+    the first retry and WARNING before subsequent retries.
