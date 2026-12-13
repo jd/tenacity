@@ -123,7 +123,7 @@ class wait_chain(wait_base):
                   "thereafter.")
     """
 
-    def __init__(self, *strategies: wait_base) -> None:
+    def __init__(self, *strategies: "WaitBaseT") -> None:
         if not strategies:
             raise ValueError("wait_chain() requires at least one strategy")
         self.strategies = strategies
