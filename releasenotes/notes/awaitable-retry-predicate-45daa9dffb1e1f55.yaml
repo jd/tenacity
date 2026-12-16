@@ -1,8 +1,6 @@
 ---
 fixes:
   - |
-    ``AsyncRetrying`` now awaits awaitable results returned by sync retry
-    predicates, as already promised by the async ``RetryBaseT`` type.
-    Previously the coroutine object itself was judged truthy, so a
-    ``retry`` callable returning an awaitable always retried regardless of
-    the predicate's decision.
+    ``AsyncRetrying`` now awaits coroutine objects returned by synchronous
+    retry predicates. Previously, a predicate returning a coroutine always
+    triggered a retry because the coroutine object itself was truthy.
