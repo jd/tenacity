@@ -1,0 +1,6 @@
+---
+fixes:
+  - |
+    ``AsyncRetrying`` now awaits coroutine objects returned by synchronous
+    retry predicates. Previously, a predicate returning a coroutine always
+    triggered a retry because the coroutine object itself was truthy.
