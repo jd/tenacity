@@ -1,0 +1,7 @@
+---
+fixes:
+  - |
+    `wait_exponential`, `wait_random_exponential` and
+    `wait_exponential_jitter` now treat `max` as a hard cap even when
+    `min` is greater than `max`, matching `wait_incrementing`. Previously
+    the `min` floor overrode the cap, so every wait exceeded `max`.
