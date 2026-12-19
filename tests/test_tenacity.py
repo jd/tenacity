@@ -1666,6 +1666,46 @@ class TestStatisticsKeys:
         assert my_call.statistics["attempt_number"] == 1
         assert my_call.statistics is my_call.__wrapped__.statistics
 
+    def test_idle_for_credited_after_sleep(self) -> None:
+        """idle_for counts time spent sleeping, not time scheduled to sleep.
+
+        before_sleep runs before the sleep, so it must not yet include the
+        upcoming sleep; after two sleeps the total is their sum.
+        """
+        seen: list[float] = []
+
+        @retry(
+            stop=tenacity.stop_after_attempt(3),
+            wait=tenacity.wait_fixed(5),
+            sleep=lambda seconds: None,
+            before_sleep=lambda retry_state: seen.append(retry_state.idle_for),
+            reraise=True,
+        )
+        def always_fails() -> None:
+            raise ValueError("fail")
+
+        with pytest.raises(ValueError, match="fail"):
+            always_fails()
+        assert seen == [0, 5]
+        assert always_fails.statistics["idle_for"] == 10
+
+    def test_idle_for_not_credited_when_sleep_interrupted(self) -> None:
+        def interrupted_sleep(seconds: float) -> None:
+            raise KeyboardInterrupt
+
+        @retry(
+            stop=tenacity.stop_after_attempt(3),
+            wait=tenacity.wait_fixed(5),
+            sleep=interrupted_sleep,
+            reraise=True,
+        )
+        def always_fails() -> None:
+            raise ValueError("fail")
+
+        with pytest.raises(KeyboardInterrupt):
+            always_fails()
+        assert always_fails.statistics["idle_for"] == 0
+
 
 class TestEnabled:
     def test_enabled_false_skips_retry(self) -> None:

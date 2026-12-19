@@ -1,0 +1,6 @@
+---
+fixes:
+  - |
+    ``idle_for`` statistics now count only time actually spent sleeping.
+    Previously the upcoming sleep was credited before it happened, so
+    ``before_sleep`` callbacks and interrupted sleeps overstated it.
