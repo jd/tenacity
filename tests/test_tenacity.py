@@ -604,6 +604,16 @@ class TestWaitConditions(unittest.TestCase):
             else:
                 self._assert_range(w, 8, 9)
 
+    def test_wait_chain_calls_a_strategy_positionally(self) -> None:
+        # a WaitBaseT callable only has to take the state positionally; its
+        # parameter is not necessarily named retry_state
+        def my_wait(rs) -> float:
+            return 0.0
+
+        r = Retrying(wait=tenacity.wait_chain(tenacity.wait_fixed(1), my_wait))
+        self._assert_range(r.wait(make_retry_state(1, 1)), 1, 2)
+        self.assertEqual(r.wait(make_retry_state(2, 1)), 0.0)
+
     def test_wait_chain_multiple_invocations(self) -> None:
         sleep_intervals: list[float] = []
         r = Retrying(
