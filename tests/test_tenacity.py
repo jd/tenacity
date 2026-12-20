@@ -435,9 +435,9 @@ class TestWaitConditions(unittest.TestCase):
         fn = tenacity.wait_random_exponential(min=10, max=5)
         for _ in range(100):
             self.assertEqual(fn(make_retry_state(1, 0)), 5)
-        fn = tenacity.wait_exponential_jitter(min=10, max=5, jitter=0)
+        jitter_fn = tenacity.wait_exponential_jitter(min=10, max=5, jitter=0)
         for attempt in (1, 2, 3, 20):
-            self.assertEqual(fn(make_retry_state(attempt, 0)), 5)
+            self.assertEqual(jitter_fn(make_retry_state(attempt, 0)), 5)
 
     def test_legacy_explicit_wait_type(self) -> None:
         Retrying(wait="exponential_sleep")  # type: ignore[arg-type]
