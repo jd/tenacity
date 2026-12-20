@@ -235,13 +235,15 @@ class wait_exponential(wait_base):
             > math.log(self.max, self.exp_base)
             - math.log(self.multiplier, self.exp_base)
         ):
-            return max(max(0, self.min), self.max)
+            return max(0, self.max)
         try:
             exp = self.exp_base**exponent
             result = self.multiplier * exp
         except OverflowError:
-            return self.max
-        return max(max(0, self.min), min(result, self.max))
+            return max(0, self.max)
+        # ``max`` is the upper limit: clamp to it last, so that a ``min``
+        # above ``max`` cannot push the wait past the documented maximum.
+        return max(0, min(max(self.min, result), self.max))
 
 
 class wait_random_exponential(wait_exponential):
@@ -273,7 +275,9 @@ class wait_random_exponential(wait_exponential):
     @override
     def __call__(self, retry_state: "RetryCallState") -> float:
         high = super().__call__(retry_state=retry_state)
-        return random.uniform(self.min, high)
+        # ``high`` is already capped at ``max``; cap the lower bound the
+        # same way so a ``min`` above ``max`` stays within the maximum.
+        return random.uniform(max(0, min(self.min, high)), high)
 
 
 class wait_exponential_jitter(wait_base):
@@ -284,7 +288,7 @@ class wait_exponential_jitter(wait_base):
     This implements the strategy described here:
     https://cloud.google.com/storage/docs/retry-strategy
 
-    The wait time is max(min, min(multiplier * 2**n + random.uniform(0, jitter), maximum))
+    The wait time is max(0, min(max(min, multiplier * 2**n + random.uniform(0, jitter)), maximum))
     where n is the retry count.
     """
 
@@ -324,4 +328,6 @@ class wait_exponential_jitter(wait_base):
             result = self.multiplier * exp + jitter
         except OverflowError:
             result = self.max
-        return max(max(0, self.min), min(result, self.max))
+        # ``max`` is the upper limit: clamp to it last, so that a ``min``
+        # above ``max`` cannot push the wait past the documented maximum.
+        return max(0, min(max(self.min, result), self.max))
