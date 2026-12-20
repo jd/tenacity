@@ -226,6 +226,11 @@ class wait_exponential(wait_base):
     @override
     def __call__(self, retry_state: "RetryCallState") -> float:
         exponent = retry_state.attempt_number - 1
+        if not self.multiplier:
+            # A zero multiplier drops the exponential term, so the power is not
+            # worth computing: a large exponent overflows and would report the
+            # maximum wait instead of the minimum.
+            return max(max(0, self.min), min(0, self.max))
         if (
             self.multiplier > 0
             and self.max > 0
@@ -319,9 +324,14 @@ class wait_exponential_jitter(wait_base):
     @override
     def __call__(self, retry_state: "RetryCallState") -> float:
         jitter = random.uniform(0, self.jitter)
-        try:
-            exp = self.exp_base ** (retry_state.attempt_number - 1)
-            result = self.multiplier * exp + jitter
-        except OverflowError:
-            result = self.max
+        if not self.multiplier:
+            # Only the jitter is left, and the power would overflow into the
+            # maximum wait for a large exponent.
+            result = jitter
+        else:
+            try:
+                exp = self.exp_base ** (retry_state.attempt_number - 1)
+                result = self.multiplier * exp + jitter
+            except OverflowError:
+                result = self.max
         return max(max(0, self.min), min(result, self.max))
