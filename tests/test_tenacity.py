@@ -439,6 +439,13 @@ class TestWaitConditions(unittest.TestCase):
         for attempt in (1, 2, 3, 20):
             self.assertEqual(jitter_fn(make_retry_state(attempt, 0)), 5)
 
+    def test_random_exponential_negative_min_never_negative(self) -> None:
+        # A negative ``min`` must not produce a negative wait (which
+        # ``time.sleep`` rejects); the wait is clamped at 0.
+        fn = tenacity.wait_random_exponential(min=-1, max=0)
+        for _ in range(100):
+            self.assertEqual(fn(make_retry_state(1, 0)), 0)
+
     def test_legacy_explicit_wait_type(self) -> None:
         Retrying(wait="exponential_sleep")  # type: ignore[arg-type]
 
