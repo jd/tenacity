@@ -427,6 +427,18 @@ class TestWaitConditions(unittest.TestCase):
                 self.assertEqual(r.wait(make_retry_state(9, 0)), 100)
                 self.assertEqual(r.wait(make_retry_state(20, 0)), 100)
 
+    def test_exponential_min_above_max_never_exceeds_max(self) -> None:
+        # ``max`` is the documented upper limit, even if ``min`` is higher.
+        r = Retrying(wait=tenacity.wait_exponential(min=10, max=5))
+        for attempt in (1, 2, 3, 20):
+            self.assertEqual(r.wait(make_retry_state(attempt, 0)), 5)
+        fn = tenacity.wait_random_exponential(min=10, max=5)
+        for _ in range(100):
+            self.assertEqual(fn(make_retry_state(1, 0)), 5)
+        fn = tenacity.wait_exponential_jitter(min=10, max=5, jitter=0)
+        for attempt in (1, 2, 3, 20):
+            self.assertEqual(fn(make_retry_state(attempt, 0)), 5)
+
     def test_legacy_explicit_wait_type(self) -> None:
         Retrying(wait="exponential_sleep")  # type: ignore[arg-type]
 
