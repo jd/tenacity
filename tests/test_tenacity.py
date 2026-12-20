@@ -373,6 +373,27 @@ class TestWaitConditions(unittest.TestCase):
         r = Retrying(wait=tenacity.wait_exponential(multiplier=1e300, max=1e-100))
         self.assertEqual(r.wait(make_retry_state(1, 0)), 1e-100)
 
+    def test_exponential_with_zero_multiplier_does_not_overflow(self) -> None:
+        # A zero multiplier removes the exponential term, so a large attempt
+        # number must not overflow into the maximum wait.
+        r = Retrying(wait=tenacity.wait_exponential(multiplier=0.0, max=60))
+        self.assertEqual(r.wait(make_retry_state(3, 0)), 0)
+        self.assertEqual(r.wait(make_retry_state(1025, 0)), 0)
+
+        r = Retrying(
+            wait=tenacity.wait_exponential(multiplier=0.0, min=5, max=60)
+        )
+        self.assertEqual(r.wait(make_retry_state(1025, 0)), 5)
+
+    def test_exponential_jitter_with_zero_multiplier_keeps_jitter(self) -> None:
+        fn = tenacity.wait_exponential_jitter(multiplier=0.0, jitter=3, max=60)
+        for _ in range(100):
+            self._assert_inclusive_range(fn(make_retry_state(1025, 0)), 0, 3)
+
+    def test_random_exponential_with_zero_multiplier_does_not_overflow(self) -> None:
+        r = Retrying(wait=tenacity.wait_random_exponential(multiplier=0.0, max=60))
+        self.assertEqual(r.wait(make_retry_state(1025, 0)), 0)
+
     def test_exponential_with_min_wait(self) -> None:
         r = Retrying(wait=tenacity.wait_exponential(min=20))
         self.assertEqual(r.wait(make_retry_state(1, 0)), 20)
