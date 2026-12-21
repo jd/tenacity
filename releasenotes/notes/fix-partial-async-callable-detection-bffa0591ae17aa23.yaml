@@ -1,0 +1,9 @@
+---
+fixes:
+  - |
+    ``functools.partial()`` wrapping a callable instance whose ``__call__``
+    is a coroutine function is now detected as asynchronous, the same way
+    the instance itself is. Previously ``@retry`` treated
+    ``partial(obj)`` as synchronous, returned the raw coroutine, and the
+    first failure propagated with no retries. This also covers nested
+    partials and callable instances that are falsy.
