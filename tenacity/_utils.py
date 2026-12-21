@@ -111,13 +111,19 @@ def to_seconds(time_unit: time_unit_type) -> float:
 
 
 def is_coroutine_callable(call: typing.Callable[..., typing.Any]) -> bool:
+    # `inspect.iscoroutinefunction()` unwraps a partial of a coroutine
+    # function, but not a partial of a callable *instance* whose `__call__`
+    # is a coroutine function: it only looks at the instance itself, which
+    # is not a function. Unwrap partials first so `partial(obj)` is detected
+    # the same way `obj` is. This also handles nested partials and callable
+    # instances that are falsy.
+    while isinstance(call, functools.partial):
+        call = call.func
     if inspect.isclass(call):
         return False
     if inspect.iscoroutinefunction(call):
         return True
-    partial_call = isinstance(call, functools.partial) and call.func
-    dunder_call = partial_call or getattr(call, "__call__", None)  # noqa: B004
-    return inspect.iscoroutinefunction(dunder_call)
+    return inspect.iscoroutinefunction(getattr(call, "__call__", None))  # noqa: B004
 
 
 def wrap_to_async_func(
