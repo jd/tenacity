@@ -380,9 +380,7 @@ class TestWaitConditions(unittest.TestCase):
         self.assertEqual(r.wait(make_retry_state(3, 0)), 0)
         self.assertEqual(r.wait(make_retry_state(1025, 0)), 0)
 
-        r = Retrying(
-            wait=tenacity.wait_exponential(multiplier=0.0, min=5, max=60)
-        )
+        r = Retrying(wait=tenacity.wait_exponential(multiplier=0.0, min=5, max=60))
         self.assertEqual(r.wait(make_retry_state(1025, 0)), 5)
 
     def test_exponential_jitter_with_zero_multiplier_keeps_jitter(self) -> None:
