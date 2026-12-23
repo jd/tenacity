@@ -1,0 +1,6 @@
+---
+fixes:
+  - |
+    Combining an async retry predicate with a built-in retry strategy using ``|``
+    or ``&`` now awaits the predicate. Previously the coroutine object counted as
+    true and was never awaited.
