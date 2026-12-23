@@ -483,6 +483,60 @@ class TestContextManager(unittest.TestCase):
         self.assertEqual(4, result)
 
     @asynctest
+    async def test_async_predicate_combined_with_sync_strategy(self) -> None:
+        async def never(retry_state: RetryCallState) -> bool:
+            return False
+
+        async def succeeds() -> None:
+            pass
+
+        async def fails() -> None:
+            raise KeyError
+
+        # The operator annotations only accept synchronous functions.
+        predicate: Any = never
+        on_key_error = tenacity.retry_if_exception_type(KeyError)
+        neither = tenacity.retry_never | tenacity.retry_never
+        both = on_key_error & on_key_error
+
+        for strategy in (
+            predicate | on_key_error,
+            on_key_error | predicate,
+            predicate | neither,
+            neither | predicate,
+        ):
+            retrying = AsyncRetrying(retry=strategy, stop=stop_after_attempt(3))
+            await retrying(succeeds)
+            self.assertEqual(1, retrying.statistics["attempt_number"])
+
+        for strategy in (
+            predicate & on_key_error,
+            on_key_error & predicate,
+            predicate & both,
+            both & predicate,
+        ):
+            retrying = AsyncRetrying(retry=strategy, stop=stop_after_attempt(3))
+            with self.assertRaises(KeyError):
+                await retrying(fails)
+            self.assertEqual(1, retrying.statistics["attempt_number"])
+
+    @asynctest
+    async def test_async_predicate_combined_with_sync_strategy_retries(self) -> None:
+        async def first_attempt(retry_state: RetryCallState) -> bool:
+            return retry_state.attempt_number < 2
+
+        predicate: Any = first_attempt
+        for strategy in (
+            predicate | tenacity.retry_never,
+            tenacity.retry_never | predicate,
+            predicate & tenacity.retry_always,
+            tenacity.retry_always & predicate,
+        ):
+            retrying = AsyncRetrying(retry=strategy, stop=stop_after_attempt(3))
+            await retrying(asyncio.sleep, 0)
+            self.assertEqual(2, retrying.statistics["attempt_number"])
+
+    @asynctest
     async def test_retry_with_async_result_ror(self) -> None:
         async def test() -> int:
             attempts = 0
