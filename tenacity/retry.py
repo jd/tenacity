@@ -43,13 +43,17 @@ def _needs_async_combinator(retry: "RetryBaseT") -> bool:
 def _async_retry_any(*retries: "RetryBaseT") -> "retry_any":
     from tenacity.asyncio.retry import retry_any as async_retry_any
 
-    return typing.cast("retry_any", async_retry_any(*typing.cast("typing.Any", retries)))
+    return typing.cast(
+        "retry_any", async_retry_any(*typing.cast("typing.Any", retries))
+    )
 
 
 def _async_retry_all(*retries: "RetryBaseT") -> "retry_all":
     from tenacity.asyncio.retry import retry_all as async_retry_all
 
-    return typing.cast("retry_all", async_retry_all(*typing.cast("typing.Any", retries)))
+    return typing.cast(
+        "retry_all", async_retry_all(*typing.cast("typing.Any", retries))
+    )
 
 
 class retry_base(abc.ABC):
