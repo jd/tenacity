@@ -284,8 +284,12 @@ class wait_exponential_jitter(wait_base):
     This implements the strategy described here:
     https://cloud.google.com/storage/docs/retry-strategy
 
-    The wait time is max(min, min(multiplier * 2**n + random.uniform(0, jitter), maximum))
-    where n is the retry count.
+    The wait time is max(min, min(multiplier * exp_base**(attempt_number - 1) + random.uniform(0, jitter), maximum))
+    where attempt_number is the one-based attempt number from RetryCallState.
+
+    For example, with exp_base=3 and jitter=0, the waits are multiplier,
+    3*multiplier, 9*multiplier, ... capped at maximum once the exponential
+    term exceeds it.
     """
 
     def __init__(
