@@ -18,10 +18,42 @@ import abc
 import re
 import typing
 
-from tenacity._utils import override
+from tenacity._utils import is_coroutine_callable, override
 
 if typing.TYPE_CHECKING:
     from tenacity import RetryCallState
+
+
+def _needs_async_combinator(retry: "RetryBaseT") -> bool:
+    """Whether combining with `retry` has to build the async combinators.
+
+    `retry_any` and `retry_all` call their parts synchronously, so an async
+    part (an `async_retry_base` or a bare coroutine function) has to be
+    combined with `tenacity.asyncio.retry.retry_any` / `retry_all` instead.
+    """
+    from tenacity.asyncio.retry import async_retry_base
+
+    if isinstance(retry, async_retry_base):
+        return True
+    if isinstance(retry, retry_base):
+        return False
+    return is_coroutine_callable(retry)
+
+
+def _async_retry_any(*retries: "RetryBaseT") -> "retry_any":
+    from tenacity.asyncio.retry import retry_any as async_retry_any
+
+    return typing.cast(
+        "retry_any", async_retry_any(*typing.cast("typing.Any", retries))
+    )
+
+
+def _async_retry_all(*retries: "RetryBaseT") -> "retry_all":
+    from tenacity.asyncio.retry import retry_all as async_retry_all
+
+    return typing.cast(
+        "retry_all", async_retry_all(*typing.cast("typing.Any", retries))
+    )
 
 
 class retry_base(abc.ABC):
@@ -34,12 +66,16 @@ class retry_base(abc.ABC):
     def __and__(self, other: "RetryBaseT") -> "retry_all":
         if isinstance(other, retry_base):
             return other.__rand__(self)
+        if _needs_async_combinator(other):
+            return _async_retry_all(self, other)
         # Plain callable: flatten if self is already a retry_all
         if isinstance(self, retry_all):
             return retry_all(*self.retries, other)
         return retry_all(self, other)
 
     def __rand__(self, other: "RetryBaseT") -> "retry_all":
+        if _needs_async_combinator(other):
+            return _async_retry_all(other, self)
         # Flatten if other is already a retry_all
         if isinstance(other, retry_all):
             return retry_all(*other.retries, self)
@@ -48,12 +84,16 @@ class retry_base(abc.ABC):
     def __or__(self, other: "RetryBaseT") -> "retry_any":
         if isinstance(other, retry_base):
             return other.__ror__(self)
+        if _needs_async_combinator(other):
+            return _async_retry_any(self, other)
         # Plain callable: flatten if self is already a retry_any
         if isinstance(self, retry_any):
             return retry_any(*self.retries, other)
         return retry_any(self, other)
 
     def __ror__(self, other: "RetryBaseT") -> "retry_any":
+        if _needs_async_combinator(other):
+            return _async_retry_any(other, self)
         # Flatten if other is already a retry_any
         if isinstance(other, retry_any):
             return retry_any(*other.retries, self)
@@ -293,6 +333,8 @@ class retry_any(retry_base):
 
     @override
     def __ror__(self, other: "RetryBaseT") -> "retry_any":
+        if _needs_async_combinator(other):
+            return _async_retry_any(other, *self.retries)
         if isinstance(other, retry_any):
             return retry_any(*other.retries, *self.retries)
         return retry_any(other, *self.retries)
@@ -310,6 +352,8 @@ class retry_all(retry_base):
 
     @override
     def __rand__(self, other: "RetryBaseT") -> "retry_all":
+        if _needs_async_combinator(other):
+            return _async_retry_all(other, *self.retries)
         if isinstance(other, retry_all):
             return retry_all(*other.retries, *self.retries)
         return retry_all(other, *self.retries)

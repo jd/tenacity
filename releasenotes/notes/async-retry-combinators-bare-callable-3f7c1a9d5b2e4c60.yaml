@@ -1,0 +1,8 @@
+---
+fixes:
+  - |
+    `|` and `&` between a sync retry strategy and a bare coroutine function now
+    build `tenacity.asyncio.retry.retry_any` / `retry_all`, so `AsyncRetrying`
+    awaits the coroutine and uses its result. Previously the coroutine object
+    was treated as true, which made `AsyncRetrying` and `@retry` on coroutine
+    functions repeat calls that needed no retry.

@@ -36,6 +36,7 @@ from tenacity import (
     RetryError,
     retry,
     retry_if_exception,
+    retry_if_exception_type,
     retry_if_result,
     stop_after_attempt,
 )
@@ -558,6 +559,83 @@ class TestContextManager(unittest.TestCase):
         result = await test()
 
         self.assertEqual(3, result)
+
+    @asynctest
+    async def test_sync_retry_or_bare_async_callable(self) -> None:
+        async def never(retry_state: RetryCallState) -> bool:
+            return False
+
+        async def always(retry_state: RetryCallState) -> bool:
+            return True
+
+        async def succeed() -> int:
+            return 1
+
+        async def fail() -> int:
+            raise ValueError("boom")
+
+        # `retry_base`'s operator annotations only describe sync predicates,
+        # while the combinators accept a coroutine function at runtime.
+        never_retry: Any = never
+        always_retry: Any = always
+
+        for retry_strategy in (
+            retry_if_exception_type(ValueError) | never_retry,
+            never_retry | retry_if_exception_type(ValueError),
+        ):
+            retrying = AsyncRetrying(retry=retry_strategy, stop=stop_after_attempt(3))
+            assert await retrying(succeed) == 1
+            assert retrying.statistics["attempt_number"] == 1
+
+        for retry_strategy in (
+            retry_if_exception_type(ValueError) | always_retry,
+            always_retry | retry_if_exception_type(ValueError),
+        ):
+            retrying = AsyncRetrying(retry=retry_strategy, stop=stop_after_attempt(3))
+            with pytest.raises(RetryError):
+                await retrying(fail)
+            assert retrying.statistics["attempt_number"] == 3
+
+        assert isinstance(
+            retry_if_exception_type(ValueError) | never_retry, tasyncio.retry_any
+        )
+
+    @asynctest
+    async def test_sync_retry_and_bare_async_callable(self) -> None:
+        async def never(retry_state: RetryCallState) -> bool:
+            return False
+
+        async def always(retry_state: RetryCallState) -> bool:
+            return True
+
+        async def fail() -> int:
+            raise ValueError("boom")
+
+        # See the comment in test_sync_retry_or_bare_async_callable.
+        never_retry: Any = never
+        always_retry: Any = always
+
+        for retry_strategy in (
+            retry_if_exception_type(ValueError) & never_retry,
+            never_retry & retry_if_exception_type(ValueError),
+        ):
+            retrying = AsyncRetrying(retry=retry_strategy, stop=stop_after_attempt(3))
+            with pytest.raises(ValueError, match="boom"):
+                await retrying(fail)
+            assert retrying.statistics["attempt_number"] == 1
+
+        for retry_strategy in (
+            retry_if_exception_type(ValueError) & always_retry,
+            always_retry & retry_if_exception_type(ValueError),
+        ):
+            retrying = AsyncRetrying(retry=retry_strategy, stop=stop_after_attempt(3))
+            with pytest.raises(RetryError):
+                await retrying(fail)
+            assert retrying.statistics["attempt_number"] == 3
+
+        assert isinstance(
+            retry_if_exception_type(ValueError) & never_retry, tasyncio.retry_all
+        )
 
     @asynctest
     async def test_async_retying_iterator(self) -> None:
