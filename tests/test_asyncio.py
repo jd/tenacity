@@ -327,6 +327,22 @@ class TestContextManager(unittest.TestCase):
         assert attempts == 3
 
     @asynctest
+    async def test_stop_async_iteration_is_not_swallowed(self) -> None:
+        """A StopAsyncIteration from the block must not end the loop silently."""
+        for retrying in (
+            tasyncio.AsyncRetrying(stop=stop_after_attempt(2), reraise=True),
+            tasyncio.AsyncRetrying(retry=tenacity.retry_if_exception_type(OSError)),
+            tasyncio.AsyncRetrying(enabled=False),
+        ):
+            with self.subTest(retrying=retrying):
+                error = StopAsyncIteration()
+                with pytest.raises(RuntimeError) as exc_info:
+                    async for attempt in retrying:
+                        with attempt:
+                            raise error
+                assert exc_info.value.__cause__ is error
+
+    @asynctest
     async def test_reraise(self) -> None:
         class CustomError(Exception):
             pass
