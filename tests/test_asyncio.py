@@ -78,6 +78,34 @@ async def _retryable_coroutine_with_2_attempts(thing: NoIOErrorAfterCount) -> An
 
 class TestAsyncio(unittest.TestCase):
     @asynctest
+    async def test_exhausted_iterator_does_not_repeat_error_callback(self) -> None:
+        record_failure = mock.Mock(return_value="fallback")
+        retrying = AsyncRetrying(
+            stop=stop_after_attempt(1), retry_error_callback=record_failure
+        )
+        attempts = aiter(retrying)
+        attempt = await anext(attempts)
+        with attempt:
+            await _async_function(NoIOErrorAfterCount(1))
+
+        assert await anext(attempts, None) is None
+        assert await anext(attempts, None) is None
+        record_failure.assert_called_once_with(attempt.retry_state)
+
+    @asynctest
+    async def test_exhausted_iterator_does_not_recheck_retry(self) -> None:
+        retry = mock.Mock(side_effect=[False, True])
+        retrying = AsyncRetrying(retry=retry)
+        attempts = aiter(retrying)
+        with await anext(attempts):
+            pass
+
+        assert await anext(attempts, None) is None
+        assert await anext(attempts, None) is None
+        retry.assert_called_once()
+        assert (await anext(aiter(retrying))).retry_state.attempt_number == 1
+
+    @asynctest
     async def test_retry(self) -> None:
         thing = NoIOErrorAfterCount(5)
         await _retryable_coroutine(thing)
