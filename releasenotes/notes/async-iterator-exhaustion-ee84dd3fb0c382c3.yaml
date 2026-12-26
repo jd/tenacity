@@ -1,0 +1,7 @@
+---
+fixes:
+  - |
+    Once an ``AsyncRetrying`` iterator is exhausted, further ``anext()`` calls
+    no longer re-evaluate the retry predicate or repeat
+    ``retry_error_callback``. Starting a new ``async for`` loop still starts a
+    fresh retry sequence.

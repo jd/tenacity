@@ -176,36 +176,32 @@ class AsyncRetrying(BaseRetrying):
         raise TypeError("AsyncRetrying object is not iterable")
 
     def __aiter__(self) -> "AsyncRetrying":
-        if not self.enabled:
-            self._retry_state = RetryCallState(self, fn=None, args=(), kwargs={})
-            self._disabled_iter_done = False
-            return self
-
-        self.begin()
+        if self.enabled:
+            self.begin()
         self._retry_state = RetryCallState(self, fn=None, args=(), kwargs={})
+        self._iter_done = False
         return self
 
     async def __anext__(self) -> AttemptManager:
         if not self.enabled:
-            if self._disabled_iter_done:
+            if self._iter_done:
                 outcome = self._retry_state.outcome
                 if outcome is not None and outcome.failed:
                     raise outcome.exception()  # type: ignore[misc]
                 raise StopAsyncIteration
-            self._disabled_iter_done = True
+            self._iter_done = True
             return AttemptManager(retry_state=self._retry_state)
 
-        while True:
+        while not self._iter_done:
             do = await self.iter(retry_state=self._retry_state)
-            if do is None:
-                raise StopAsyncIteration
             if isinstance(do, DoAttempt):
                 return AttemptManager(retry_state=self._retry_state)
             if isinstance(do, DoSleep):
                 self._retry_state.prepare_for_next_attempt()
                 await self.sleep(do)  # type: ignore[misc]
             else:
-                raise StopAsyncIteration
+                self._iter_done = True
+        raise StopAsyncIteration
 
     @override
     def wraps(self, fn: t.Callable[P, R]) -> _RetryDecorated[P, R]:
