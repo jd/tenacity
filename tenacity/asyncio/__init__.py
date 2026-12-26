@@ -53,6 +53,8 @@ WrappedFn = t.TypeVar("WrappedFn", bound=t.Callable[..., t.Awaitable[t.Any]])
 P = t.ParamSpec("P")
 R = t.TypeVar("R")
 
+_STOP_ASYNC_ITERATION_MSG = "retried block raised StopAsyncIteration"
+
 
 def _portable_async_sleep(seconds: float) -> t.Awaitable[None]:
     # If trio is already imported, then importing it is cheap.
@@ -190,13 +192,23 @@ class AsyncRetrying(BaseRetrying):
             if self._disabled_iter_done:
                 outcome = self._retry_state.outcome
                 if outcome is not None and outcome.failed:
-                    raise outcome.exception()  # type: ignore[misc]
+                    exc = outcome.exception()
+                    if isinstance(exc, StopAsyncIteration):
+                        raise RuntimeError(_STOP_ASYNC_ITERATION_MSG) from exc
+                    raise exc  # type: ignore[misc]
                 raise StopAsyncIteration
             self._disabled_iter_done = True
             return AttemptManager(retry_state=self._retry_state)
 
         while True:
-            do = await self.iter(retry_state=self._retry_state)
+            try:
+                do = await self.iter(retry_state=self._retry_state)
+            except StopAsyncIteration as exc:
+                # Raised by the retried block. Letting it out of `__anext__`
+                # would end the `async for` as if the block had succeeded, so
+                # convert it like Python does for (async) generators, which is
+                # also what `for attempt in Retrying()` does with StopIteration.
+                raise RuntimeError(_STOP_ASYNC_ITERATION_MSG) from exc
             if do is None:
                 raise StopAsyncIteration
             if isinstance(do, DoAttempt):
