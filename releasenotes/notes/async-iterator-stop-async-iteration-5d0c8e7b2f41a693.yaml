@@ -6,4 +6,5 @@ fixes:
     iterator, is no longer lost when it is not retried, when ``reraise=True``
     or when ``enabled=False``. It used to end the loop as if the block had
     succeeded; it now raises ``RuntimeError`` with the original exception as
-    its cause, like ``Retrying`` already does for ``StopIteration``.
+    its cause, like ``Retrying`` already does for ``StopIteration``. The same
+    goes for one raised by a callback such as ``before``.

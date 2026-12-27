@@ -53,7 +53,7 @@ WrappedFn = t.TypeVar("WrappedFn", bound=t.Callable[..., t.Awaitable[t.Any]])
 P = t.ParamSpec("P")
 R = t.TypeVar("R")
 
-_STOP_ASYNC_ITERATION_MSG = "retried block raised StopAsyncIteration"
+_STOP_ASYNC_ITERATION_MSG = "AsyncRetrying raised StopAsyncIteration"
 
 
 def _portable_async_sleep(seconds: float) -> t.Awaitable[None]:
@@ -204,10 +204,11 @@ class AsyncRetrying(BaseRetrying):
             try:
                 do = await self.iter(retry_state=self._retry_state)
             except StopAsyncIteration as exc:
-                # Raised by the retried block. Letting it out of `__anext__`
-                # would end the `async for` as if the block had succeeded, so
-                # convert it like Python does for (async) generators, which is
-                # also what `for attempt in Retrying()` does with StopIteration.
+                # Raised by the retried block or by a callback. Letting it out
+                # of `__anext__` would end the `async for` as if the block had
+                # succeeded, so convert it like Python does for (async)
+                # generators, which is also what `for attempt in Retrying()`
+                # does with StopIteration.
                 raise RuntimeError(_STOP_ASYNC_ITERATION_MSG) from exc
             if do is None:
                 raise StopAsyncIteration

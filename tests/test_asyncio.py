@@ -343,6 +343,25 @@ class TestContextManager(unittest.TestCase):
                 assert exc_info.value.__cause__ is error
 
     @asynctest
+    async def test_stop_async_iteration_from_callback_is_not_swallowed(self) -> None:
+        """A StopAsyncIteration from a callback must not end the loop silently."""
+        error = StopAsyncIteration()
+
+        async def before(retry_state: RetryCallState) -> None:
+            raise error
+
+        attempts = 0
+        with pytest.raises(
+            RuntimeError, match="AsyncRetrying raised StopAsyncIteration"
+        ) as exc_info:
+            async for attempt in tasyncio.AsyncRetrying(before=before):
+                with attempt:
+                    attempts += 1
+
+        assert exc_info.value.__cause__ is error
+        assert attempts == 0
+
+    @asynctest
     async def test_reraise(self) -> None:
         class CustomError(Exception):
             pass
