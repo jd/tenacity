@@ -90,6 +90,8 @@ class stop_after_attempt(stop_base):
     """Stop when the previous attempt >= max_attempt."""
 
     def __init__(self, max_attempt_number: int) -> None:
+        if max_attempt_number < 1: 
+            raise ValueError("max_attempt_number must be at least 1") 
         self.max_attempt_number = max_attempt_number
 
     @override
