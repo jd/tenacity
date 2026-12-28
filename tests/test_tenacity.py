@@ -244,6 +244,8 @@ class TestStopConditions(unittest.TestCase):
         self.assertFalse(r.stop(make_retry_state(2, 6546)))
         self.assertTrue(r.stop(make_retry_state(3, 6546)))
         self.assertTrue(r.stop(make_retry_state(4, 6546)))
+        self.assertRaises(ValueError, tenacity.stop_after_attempt, 0);
+        self.assertRaises(ValueError, tenacity.stop_after_attempt, -1)
 
     def test_stop_after_delay(self) -> None:
         for delay in (1, datetime.timedelta(seconds=1)):
