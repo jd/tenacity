@@ -7,4 +7,5 @@ fixes:
     or when ``enabled=False``. It used to end the loop as if the block had
     succeeded; it now raises ``RuntimeError`` with the original exception as
     its cause, like ``Retrying`` already does for ``StopIteration``. The same
-    goes for one raised by a callback such as ``before``.
+    goes for one raised by a callback that prepares the next attempt, such as
+    ``before``.
