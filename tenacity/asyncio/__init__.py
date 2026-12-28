@@ -217,7 +217,9 @@ class AsyncRetrying(BaseRetrying):
         )
         async def async_wrapped(*args: t.Any, **kwargs: t.Any) -> t.Any:
             if not self.enabled:
-                return await fn(*args, **kwargs)  # type: ignore[misc]
+                if _utils.is_coroutine_callable(fn):
+                    return await fn(*args, **kwargs)  # type: ignore[misc]
+                return fn(*args, **kwargs)
             # Always create a copy to prevent overwriting the local contexts when
             # calling the same wrapped functions multiple times in the same stack
             copy = self.copy()
