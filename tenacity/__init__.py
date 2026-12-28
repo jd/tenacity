@@ -239,8 +239,8 @@ class AttemptManager:
         if exc_type is not None and exc_value is not None:
             self.retry_state.set_exception((exc_type, exc_value, traceback))
             return True  # Swallow exception.
-        # We don't have the result, actually.
-        self.retry_state.set_result(None)
+        if self.retry_state.outcome is None:
+            self.retry_state.set_result(None)
         return None
 
     async def __aenter__(self) -> None:

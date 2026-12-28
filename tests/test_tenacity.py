@@ -2149,6 +2149,20 @@ class TestContextManager(unittest.TestCase):
                     raise_ = False
                     raise Exception("Retry it!")
 
+    def test_context_manager_preserves_explicit_result(self) -> None:
+        results = iter(["pending", "ready"])
+        seen = []
+        for attempt in Retrying(
+            retry=tenacity.retry_if_result(lambda result: result == "pending"),
+            stop=tenacity.stop_after_attempt(2),
+        ):
+            with attempt:
+                result = next(results)
+                seen.append(result)
+                attempt.retry_state.set_result(result)
+
+        self.assertEqual(seen, ["pending", "ready"])
+
     def test_context_manager_on_error(self) -> None:
         from tenacity import Retrying
 
