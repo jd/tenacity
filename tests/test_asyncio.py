@@ -678,6 +678,22 @@ class TestSyncFunctionWithAsyncSleepDisabled(unittest.TestCase):
 
         assert await sync_function2.retry_with(enabled=False)() == 42
 
+    @asynctest
+    async def test_disabled_sync_function_returning_coroutine(self) -> None:
+        """enabled=False awaits a coroutine returned by a sync function."""
+
+        async def asleep(_seconds: float) -> None:
+            pass
+
+        async def fetch() -> int:
+            return 42
+
+        @retry(sleep=asleep, enabled=False, stop=stop_after_attempt(3))
+        def sync_wrapper() -> Any:
+            return fetch()
+
+        assert await sync_wrapper() == 42
+
 
 if __name__ == "__main__":
     unittest.main()
