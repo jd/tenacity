@@ -13,9 +13,12 @@
 # limitations under the License.
 
 import asyncio
+import gc
 import inspect
 import unittest
-from collections.abc import Callable, Coroutine
+import warnings
+from collections.abc import Callable, Coroutine, Iterator
+from contextlib import contextmanager
 from functools import wraps
 from typing import Any, TypeVar
 from unittest import mock
@@ -658,17 +661,53 @@ class TestSyncFunctionWithAsyncSleep(unittest.TestCase):
         assert mock_sleep.await_count == 2
 
 
+def _counting_async_stop(
+    async_fn: Callable[[RetryCallState], Coroutine[Any, Any, bool]],
+) -> tuple[
+    Callable[[RetryCallState], Coroutine[Any, Any, bool]],
+    list[int],
+]:
+    """Count stop invocations when the callable is entered, before awaiting."""
+    invocations: list[int] = []
+
+    def stop(retry_state: RetryCallState) -> Coroutine[Any, Any, bool]:
+        invocations.append(retry_state.attempt_number)
+        return async_fn(retry_state)
+
+    return stop, invocations
+
+
+def _unawaited_coroutine_warnings(
+    caught: list[warnings.WarningMessage],
+) -> list[str]:
+    return [
+        str(warning.message)
+        for warning in caught
+        if issubclass(warning.category, RuntimeWarning)
+        and "was never awaited" in str(warning.message)
+    ]
+
+
+@contextmanager
+def _fail_on_unawaited_coroutines() -> Iterator[None]:
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", RuntimeWarning)
+        try:
+            yield
+        finally:
+            gc.collect()
+        leaked = _unawaited_coroutine_warnings(caught)
+        assert leaked == [], leaked
+
+
 class TestAsyncStopCombinators(unittest.TestCase):
     @asynctest
     async def test_stop_or_with_async_callable_on_right(self) -> None:
-        calls = 0
-
-        async def stop_at_3(retry_state: RetryCallState) -> bool:
-            nonlocal calls
-            calls += 1
+        async def stop_at_3_impl(retry_state: RetryCallState) -> bool:
             await asyncio.sleep(0)
             return retry_state.attempt_number >= 3
 
+        stop_at_3, calls = _counting_async_stop(stop_at_3_impl)
         attempts = 0
 
         @retry(stop=tenacity.stop_never | stop_at_3)
@@ -677,22 +716,19 @@ class TestAsyncStopCombinators(unittest.TestCase):
             attempts += 1
             raise ValueError("fail")
 
-        with pytest.raises(RetryError):
+        with _fail_on_unawaited_coroutines(), pytest.raises(RetryError):
             await always_fails()
 
         assert attempts == 3
-        assert calls == 3
+        assert calls == [1, 2, 3]
 
     @asynctest
     async def test_stop_or_with_async_callable_on_left(self) -> None:
-        calls = 0
-
-        async def stop_at_3(retry_state: RetryCallState) -> bool:
-            nonlocal calls
-            calls += 1
+        async def stop_at_3_impl(retry_state: RetryCallState) -> bool:
             await asyncio.sleep(0)
             return retry_state.attempt_number >= 3
 
+        stop_at_3, calls = _counting_async_stop(stop_at_3_impl)
         attempts = 0
 
         @retry(stop=stop_at_3 | tenacity.stop_never)
@@ -701,67 +737,66 @@ class TestAsyncStopCombinators(unittest.TestCase):
             attempts += 1
             raise ValueError("fail")
 
-        with pytest.raises(RetryError):
+        with _fail_on_unawaited_coroutines(), pytest.raises(RetryError):
             await always_fails()
 
         assert attempts == 3
-        assert calls == 3
+        assert calls == [1, 2, 3]
 
     @asynctest
     async def test_stop_and_with_async_callable_on_right(self) -> None:
-        calls = 0
-
-        async def stop_at_3(retry_state: RetryCallState) -> bool:
-            nonlocal calls
-            calls += 1
+        async def stop_at_3_impl(retry_state: RetryCallState) -> bool:
             await asyncio.sleep(0)
             return retry_state.attempt_number >= 3
 
+        stop_at_3, calls = _counting_async_stop(stop_at_3_impl)
         attempts = 0
         retrying = AsyncRetrying(stop=stop_after_attempt(2) & stop_at_3)
-        with pytest.raises(RetryError):
+        with _fail_on_unawaited_coroutines(), pytest.raises(RetryError):
             async for attempt in retrying:
                 with attempt:
                     attempts += 1
                     raise ValueError("fail")
 
         assert attempts == 3
-        # Short-circuits on attempt 1 because stop_after_attempt(2) is False
-        assert calls == 2
+        # Short-circuits on attempt 1 because stop_after_attempt(2) is False.
+        # Invocation is recorded before awaiting, so a leaked coroutine would
+        # still show up as an extra call.
+        assert calls == [2, 3]
 
     @asynctest
     async def test_stop_and_with_async_callable_on_left(self) -> None:
-        calls = 0
-
-        async def stop_at_2(retry_state: RetryCallState) -> bool:
-            nonlocal calls
-            calls += 1
+        async def stop_at_2_impl(retry_state: RetryCallState) -> bool:
             await asyncio.sleep(0)
             return retry_state.attempt_number >= 2
 
+        stop_at_2, calls = _counting_async_stop(stop_at_2_impl)
         attempts = 0
         retrying = AsyncRetrying(stop=stop_at_2 & stop_after_attempt(3))
-        with pytest.raises(RetryError):
+        with _fail_on_unawaited_coroutines(), pytest.raises(RetryError):
             async for attempt in retrying:
                 with attempt:
                     attempts += 1
                     raise ValueError("fail")
 
         assert attempts == 3
-        assert calls == 3
+        assert calls == [1, 2, 3]
 
     @asynctest
     async def test_stop_any_and_stop_all_multiple_async(self) -> None:
-        async def stop_at_4(retry_state: RetryCallState) -> bool:
+        async def stop_at_4_impl(retry_state: RetryCallState) -> bool:
             await asyncio.sleep(0)
             return retry_state.attempt_number >= 4
 
-        async def stop_at_2(retry_state: RetryCallState) -> bool:
+        async def stop_at_2_impl(retry_state: RetryCallState) -> bool:
             await asyncio.sleep(0)
             return retry_state.attempt_number >= 2
 
+        stop_at_4, calls_at_4 = _counting_async_stop(stop_at_4_impl)
+        stop_at_2, calls_at_2 = _counting_async_stop(stop_at_2_impl)
+
         attempts_any = 0
-        with pytest.raises(RetryError):
+        with _fail_on_unawaited_coroutines(), pytest.raises(RetryError):
             async for attempt in AsyncRetrying(
                 stop=tenacity.stop_any(stop_at_4, stop_at_2)
             ):
@@ -769,82 +804,162 @@ class TestAsyncStopCombinators(unittest.TestCase):
                     attempts_any += 1
                     raise ValueError("fail")
         assert attempts_any == 2
+        assert calls_at_4 == [1, 2]
+        assert calls_at_2 == [1, 2]
 
+        stop_at_2_all, calls_at_2_all = _counting_async_stop(stop_at_2_impl)
+        stop_at_4_all, calls_at_4_all = _counting_async_stop(stop_at_4_impl)
         attempts_all = 0
-        with pytest.raises(RetryError):
+        with _fail_on_unawaited_coroutines(), pytest.raises(RetryError):
             async for attempt in AsyncRetrying(
-                stop=tenacity.stop_all(stop_at_2, stop_at_4)
+                stop=tenacity.stop_all(stop_at_2_all, stop_at_4_all)
             ):
                 with attempt:
                     attempts_all += 1
                     raise ValueError("fail")
         assert attempts_all == 4
+        assert calls_at_2_all == [1, 2, 3, 4]
+        # stop_all short-circuits while the first member is still False.
+        assert calls_at_4_all == [2, 3, 4]
 
     @asynctest
     async def test_nested_async_stop_combinators(self) -> None:
-        async def stop_at_2(retry_state: RetryCallState) -> bool:
+        async def stop_at_2_impl(retry_state: RetryCallState) -> bool:
             await asyncio.sleep(0)
             return retry_state.attempt_number >= 2
 
-        async def stop_at_4(retry_state: RetryCallState) -> bool:
+        async def stop_at_4_impl(retry_state: RetryCallState) -> bool:
             await asyncio.sleep(0)
             return retry_state.attempt_number >= 4
 
+        stop_at_2, calls_at_2 = _counting_async_stop(stop_at_2_impl)
+        stop_at_4, calls_at_4 = _counting_async_stop(stop_at_4_impl)
         combined = (tenacity.stop_never | stop_at_2) & (
             stop_after_attempt(5) | stop_at_4
         )
         attempts = 0
-        with pytest.raises(RetryError):
+        with _fail_on_unawaited_coroutines(), pytest.raises(RetryError):
             async for attempt in AsyncRetrying(stop=combined):
                 with attempt:
                     attempts += 1
                     raise ValueError("fail")
         assert attempts == 4
+        assert calls_at_2 == [1, 2, 3, 4]
+        # `&` short-circuits on attempt 1 because the left combinator is False.
+        assert calls_at_4 == [2, 3, 4]
 
     @asynctest
     async def test_stop_combinators_short_circuit(self) -> None:
-        called = False
-
-        async def should_not_be_called(retry_state: RetryCallState) -> bool:
-            nonlocal called
-            called = True
-            return True
-
-        # Sync True short-circuits stop_any before async callable
-        with pytest.raises(RetryError):
-            async for attempt in AsyncRetrying(
-                stop=stop_after_attempt(1) | should_not_be_called
-            ):
-                with attempt:
-                    raise ValueError("fail")
-        assert not called
-
-        # Async True short-circuits stop_any before second async callable
-        async def always_true(retry_state: RetryCallState) -> bool:
+        async def should_not_be_called_impl(retry_state: RetryCallState) -> bool:
             await asyncio.sleep(0)
             return True
 
-        with pytest.raises(RetryError):
-            async for attempt in AsyncRetrying(
-                stop=tenacity.stop_any(always_true, should_not_be_called)
-            ):
-                with attempt:
-                    raise ValueError("fail")
-        assert not called
+        should_not_be_called, skipped = _counting_async_stop(should_not_be_called_impl)
 
-        # Async False short-circuits stop_all before second async callable
-        async def false_until_2(retry_state: RetryCallState) -> bool:
+        with _fail_on_unawaited_coroutines():
+            # Sync True short-circuits stop_any before async callable
+            with pytest.raises(RetryError):
+                async for attempt in AsyncRetrying(
+                    stop=stop_after_attempt(1) | should_not_be_called
+                ):
+                    with attempt:
+                        raise ValueError("fail")
+            assert skipped == []
+
+            # Async True short-circuits stop_any before second async callable
+            async def always_true(retry_state: RetryCallState) -> bool:
+                await asyncio.sleep(0)
+                return True
+
+            with pytest.raises(RetryError):
+                async for attempt in AsyncRetrying(
+                    stop=tenacity.stop_any(always_true, should_not_be_called)
+                ):
+                    with attempt:
+                        raise ValueError("fail")
+            assert skipped == []
+
+            # Async False short-circuits stop_all before second async callable
+            async def false_until_2(retry_state: RetryCallState) -> bool:
+                await asyncio.sleep(0)
+                return retry_state.attempt_number >= 2
+
+            with pytest.raises(RetryError):
+                async for attempt in AsyncRetrying(
+                    stop=tenacity.stop_all(false_until_2, should_not_be_called)
+                    | stop_after_attempt(1)
+                ):
+                    with attempt:
+                        raise ValueError("fail")
+            assert skipped == []
+
+            # Three-member stop_any awaits only until the first True result.
+            async def first_false(retry_state: RetryCallState) -> bool:
+                await asyncio.sleep(0)
+                return False
+
+            async def second_true(retry_state: RetryCallState) -> bool:
+                await asyncio.sleep(0)
+                return True
+
+            first, first_calls = _counting_async_stop(first_false)
+            second, second_calls = _counting_async_stop(second_true)
+            third, third_calls = _counting_async_stop(should_not_be_called_impl)
+            with pytest.raises(RetryError):
+                async for attempt in AsyncRetrying(
+                    stop=tenacity.stop_any(first, second, third)
+                ):
+                    with attempt:
+                        raise ValueError("fail")
+            assert first_calls == [1]
+            assert second_calls == [1]
+            assert third_calls == []
+
+    @asynctest
+    async def test_stop_combinators_exception_does_not_invoke_later_members(
+        self,
+    ) -> None:
+        async def raises_immediately(retry_state: RetryCallState) -> bool:
             await asyncio.sleep(0)
-            return retry_state.attempt_number >= 2
+            raise RuntimeError("async stop failed")
 
-        with pytest.raises(RetryError):
-            async for attempt in AsyncRetrying(
-                stop=tenacity.stop_all(false_until_2, should_not_be_called)
-                | stop_after_attempt(1)
-            ):
-                with attempt:
-                    raise ValueError("fail")
-        assert not called
+        async def later_impl(retry_state: RetryCallState) -> bool:
+            await asyncio.sleep(0)
+            return True
+
+        later, later_calls = _counting_async_stop(later_impl)
+        with _fail_on_unawaited_coroutines():
+            with pytest.raises(RuntimeError, match="async stop failed"):
+                async for attempt in AsyncRetrying(
+                    stop=tenacity.stop_any(raises_immediately, later)
+                ):
+                    with attempt:
+                        raise ValueError("fail")
+            assert later_calls == []
+
+            async def first_false(retry_state: RetryCallState) -> bool:
+                await asyncio.sleep(0)
+                return False
+
+            later_after_prefix, prefix_calls = _counting_async_stop(later_impl)
+            with pytest.raises(RuntimeError, match="async stop failed"):
+                async for attempt in AsyncRetrying(
+                    stop=tenacity.stop_any(
+                        first_false, raises_immediately, later_after_prefix
+                    )
+                ):
+                    with attempt:
+                        raise ValueError("fail")
+            assert prefix_calls == []
+
+            later_all, later_all_calls = _counting_async_stop(later_impl)
+            with pytest.raises(RuntimeError, match="async stop failed"):
+                async for attempt in AsyncRetrying(
+                    stop=tenacity.stop_all(raises_immediately, later_all)
+                ):
+                    with attempt:
+                        raise ValueError("fail")
+            assert later_all_calls == []
 
 
 if __name__ == "__main__":
