@@ -118,8 +118,8 @@ class AsyncRetrying(BaseRetrying):
         if not self.enabled:
             result = fn(*args, **kwargs)
             if inspect.isawaitable(result):
-                return await result
-            return result
+                return await result  # type: ignore[no-any-return]
+            return result  # type: ignore[return-value]
 
         self.begin()
 
