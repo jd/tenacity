@@ -16,6 +16,7 @@
 # limitations under the License.
 
 import functools
+import inspect
 import sys
 import typing as t
 
@@ -115,9 +116,10 @@ class AsyncRetrying(BaseRetrying):
     ) -> WrappedFnReturnT:
         is_async = _utils.is_coroutine_callable(fn)
         if not self.enabled:
-            if is_async:
-                return await fn(*args, **kwargs)  # type: ignore[no-any-return]
-            return fn(*args, **kwargs)  # type: ignore[return-value]
+            result = fn(*args, **kwargs)
+            if inspect.isawaitable(result):
+                return await result
+            return result
 
         self.begin()
 
