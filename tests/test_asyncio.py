@@ -231,6 +231,38 @@ class TestAsyncEnabled(unittest.TestCase):
         assert call_count == 1
 
     @asynctest
+    async def test_enabled_false_sync_function_with_async_sleep(self) -> None:
+        call_count = 0
+
+        async def asleep(seconds: float) -> None:
+            pass
+
+        @retry(sleep=asleep, enabled=False, stop=stop_after_attempt(3))
+        def succeeds() -> int:
+            nonlocal call_count
+            call_count += 1
+            return 42
+
+        assert await succeeds() == 42
+        assert call_count == 1
+
+    @asynctest
+    async def test_retry_with_enabled_false_sync_function(self) -> None:
+        call_count = 0
+
+        async def asleep(seconds: float) -> None:
+            pass
+
+        @retry(sleep=asleep, stop=stop_after_attempt(3))
+        def succeeds() -> int:
+            nonlocal call_count
+            call_count += 1
+            return 42
+
+        assert await succeeds.retry_with(enabled=False)() == 42
+        assert call_count == 1
+
+    @asynctest
     async def test_enabled_false_aiter_succeeds_on_first_attempt(self) -> None:
         """When enabled=False, the async iterator runs the body once and stops."""
         call_count = 0
