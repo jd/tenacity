@@ -2425,3 +2425,22 @@ class TestPickle(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_stop_before_delay_after_slow_after_callback() -> None:
+    calls = []
+
+    @retry(
+        stop=tenacity.stop_before_delay(0.05),
+        after=lambda _: time.sleep(0.15),
+        reraise=True,
+    )
+    def f() -> str:
+        calls.append(1)
+        if len(calls) == 1:
+            raise ValueError("first")
+        return "retried"
+
+    with pytest.raises(ValueError, match="first"):
+        f()
+    assert len(calls) == 1

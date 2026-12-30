@@ -430,6 +430,12 @@ class BaseRetrying(ABC):
         retry_state.upcoming_sleep = self.wait(retry_state)
 
     def _run_stop(self, retry_state: "RetryCallState") -> None:
+        # The after and wait callbacks may have taken time since the
+        # outcome, so refresh the timestamp before checking the stop
+        # condition. Otherwise a slow callback can push the next
+        # attempt past a delay limit without the stop check noticing.
+        if retry_state.outcome_timestamp is not None:
+            retry_state.outcome_timestamp = time.monotonic()
         self.statistics["delay_since_first_attempt"] = retry_state.seconds_since_start
         self.iter_state.stop_run_result = self.stop(retry_state)
 
