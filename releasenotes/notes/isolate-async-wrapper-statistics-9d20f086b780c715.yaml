@@ -1,0 +1,4 @@
+fixes:
+  - Keep retry statistics independent when calls to the same decorated
+    async function overlap. The wrapper exposes the most recently
+    completed call's statistics.

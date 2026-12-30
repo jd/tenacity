@@ -148,6 +148,41 @@ class TestAsyncio(unittest.TestCase):
         assert my_call.statistics["attempt_number"] == 1
         assert my_call.statistics is my_call.__wrapped__.statistics
 
+    @asynctest
+    async def test_statistics_are_independent_for_concurrent_calls(self) -> None:
+        sleeping = asyncio.Event()
+        resume = asyncio.Event()
+        attempts = 0
+
+        async def sleep(seconds: float) -> None:
+            if not sleeping.is_set():
+                sleeping.set()
+                await resume.wait()
+
+        @retry(stop=stop_after_attempt(3), wait=tenacity.wait_fixed(1), sleep=sleep)
+        async def run(retry_twice: bool) -> str:
+            nonlocal attempts
+            if retry_twice:
+                attempts += 1
+                if attempts < 3:
+                    raise ValueError("transient")
+            return "ok"
+
+        retrying = asyncio.create_task(run(True))
+        try:
+            await asyncio.wait_for(sleeping.wait(), timeout=5)
+            assert await run(False) == "ok"
+            assert run.statistics["attempt_number"] == 1
+            assert run.statistics["idle_for"] == 0
+        finally:
+            resume.set()
+            result = await asyncio.wait_for(retrying, timeout=5)
+
+        assert result == "ok"
+        assert attempts == 3
+        assert run.statistics["attempt_number"] == 3
+        assert run.statistics["idle_for"] == 2
+
     def test_retry_preserves_argument_defaults(self) -> None:
         async def function_with_defaults(a: int = 1) -> int:
             return a

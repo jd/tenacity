@@ -584,6 +584,10 @@ using the `retry_with` function attached to the wrapped function:
 ``retry_with`` returns a new wrapper. Read the statistics from the wrapper you
 called; the original function's statistics do not describe that call.
 
+For a decorated async function, the wrapper's ``statistics`` describe its most
+recently completed call. In a retry callback, use
+``retry_state.retry_object.statistics`` to inspect the current call.
+
 If you want to use variables to set up the retry parameters, you don't have
 to use the `retry` decorator - you can instead use `Retrying` directly:
 
