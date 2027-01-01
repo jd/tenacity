@@ -303,7 +303,7 @@ class BaseRetrying(ABC):
         enabled: bool | object = _unset,
     ) -> "Self":
         """Copy this object with some parameters changed if needed."""
-        return self.__class__(
+        new = self.__class__(
             sleep=_first_set(sleep, self.sleep),
             stop=_first_set(stop, self.stop),
             wait=_first_set(wait, self.wait),
@@ -316,9 +316,12 @@ class BaseRetrying(ABC):
             retry_error_callback=_first_set(
                 retry_error_callback, self.retry_error_callback
             ),
-            name=_first_set(name, self._name),
-            enabled=_first_set(enabled, self.enabled),
         )
+        # Set here rather than passed on, so that subclasses whose ``__init__``
+        # does not take these newer parameters can still be copied.
+        new._name = _first_set(name, self._name)  # noqa: SLF001
+        new.enabled = _first_set(enabled, self.enabled)
+        return new
 
     # No @override: object.__getstate__ only exists from Python 3.11 on.
     def __getstate__(self) -> dict[str, t.Any]:
