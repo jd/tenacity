@@ -109,15 +109,28 @@ class AsyncRetrying(BaseRetrying):
             enabled=enabled,
         )
 
+    @t.overload  # type: ignore[override]
+    async def __call__(
+        self,
+        fn: t.Callable[..., t.Coroutine[t.Any, t.Any, WrappedFnReturnT]],
+        *args: t.Any,
+        **kwargs: t.Any,
+    ) -> WrappedFnReturnT: ...
+
+    @t.overload
+    async def __call__(
+        self, fn: t.Callable[..., WrappedFnReturnT], *args: t.Any, **kwargs: t.Any
+    ) -> WrappedFnReturnT: ...
+
     @override
-    async def __call__(  # type: ignore[override]
-        self, fn: WrappedFn, *args: t.Any, **kwargs: t.Any
-    ) -> WrappedFnReturnT:
+    async def __call__(
+        self, fn: t.Callable[..., t.Any], *args: t.Any, **kwargs: t.Any
+    ) -> t.Any:
         is_async = _utils.is_coroutine_callable(fn)
         if not self.enabled:
             if is_async:
-                return await fn(*args, **kwargs)  # type: ignore[no-any-return]
-            return fn(*args, **kwargs)  # type: ignore[return-value]
+                return await fn(*args, **kwargs)
+            return fn(*args, **kwargs)
 
         self.begin()
 
@@ -138,7 +151,7 @@ class AsyncRetrying(BaseRetrying):
                 retry_state.prepare_for_next_attempt()
                 await self.sleep(do)  # type: ignore[misc]
             else:
-                return do  # type: ignore[no-any-return]
+                return do
 
     @override
     def _add_action_func(self, fn: t.Callable[..., t.Any]) -> None:
@@ -229,7 +242,7 @@ class AsyncRetrying(BaseRetrying):
             stats.clear()
             copy._local.statistics = stats  # noqa: SLF001
             self._local.statistics = stats
-            return await copy(fn, *args, **kwargs)  # type: ignore[type-var]
+            return await copy(fn, *args, **kwargs)
 
         # Preserve attributes
         async_wrapped.retry = self  # type: ignore[attr-defined]
