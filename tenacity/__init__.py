@@ -210,7 +210,10 @@ class RetryError(Exception):
             # an "except" block), surface the underlying exception that caused
             # the retry rather than the opaque TryAgain sentinel.
             if isinstance(exc, TryAgain):
-                cause = exc.__cause__ or exc.__context__
+                context = exc.__context__
+                if context is sys.exc_info()[1]:
+                    context = None
+                cause = exc.__cause__ or context
                 if cause is not None:
                     raise cause.with_traceback(cause.__traceback__) from None
             raise self.last_attempt.result()

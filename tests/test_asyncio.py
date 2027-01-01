@@ -366,6 +366,18 @@ class TestContextManager(unittest.TestCase):
         self.assertEqual(2, retrying.statistics["attempt_number"])
 
     @asynctest
+    async def test_try_again_reraise_ignores_outer_exception(self) -> None:
+        async def _test() -> None:
+            raise tenacity.TryAgain
+
+        retrying = AsyncRetrying(stop=stop_after_attempt(2), reraise=True)
+        try:
+            raise KeyError("unrelated")
+        except KeyError:
+            with pytest.raises(tenacity.TryAgain):
+                await retrying(_test)
+
+    @asynctest
     async def test_sleeps(self) -> None:
         start = current_time_ms()
         try:
