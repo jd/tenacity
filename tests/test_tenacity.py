@@ -586,6 +586,11 @@ class TestWaitConditions(unittest.TestCase):
         self.assertLessEqual(wait, target + epsilon)
         self.assertGreaterEqual(wait, target - epsilon)
 
+    def test_wait_chain_plain_callable_strategy(self) -> None:
+        wait = tenacity.wait_chain(lambda state: state.attempt_number * 1.0)
+        self.assertEqual(wait(make_retry_state(1, 0)), 1.0)
+        self.assertEqual(wait(make_retry_state(2, 0)), 2.0)
+
     def test_wait_chain(self) -> None:
         r = Retrying(
             wait=tenacity.wait_chain(
