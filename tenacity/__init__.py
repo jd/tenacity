@@ -64,6 +64,7 @@ from .stop import (
     stop_after_delay,
     stop_all,
     stop_any,
+    stop_base,
     stop_before_delay,
     stop_never,
     stop_when_event_set,
@@ -71,6 +72,7 @@ from .stop import (
 
 # Import all built-in wait strategies for easier usage.
 from .wait import (
+    wait_base,
     wait_chain,
     wait_combine,
     wait_exception,
@@ -778,6 +780,22 @@ def retry(*dargs: t.Any, **dkw: t.Any) -> t.Any:
     """
     # support both @retry and @retry() as valid syntax
     if len(dargs) == 1 and callable(dargs[0]):
+        # A strategy passed positionally (`@retry(stop_after_attempt(3))`)
+        # would otherwise be wrapped as the function to retry, which either
+        # loops forever or silently replaces the decorated function with the
+        # strategy's return value, so refuse it outright.
+        for kind, base in (
+            ("retry", retry_base),
+            ("stop", stop_base),
+            ("wait", wait_base),
+        ):
+            if isinstance(dargs[0], base):
+                name = dargs[0].__class__.__name__
+                raise TypeError(
+                    f"retry() got a {kind} strategy ({name}) as the function "
+                    f"to wrap; pass it by keyword instead: "
+                    f"retry({kind}={name}(...))"
+                )
         return retry()(dargs[0])
 
     def wrap(f: t.Callable[P, R]) -> _RetryDecorated[P, R]:

@@ -1,0 +1,10 @@
+---
+fixes:
+  - |
+    Passing a retry, stop or wait strategy positionally to ``retry()`` (for
+    example ``@retry(stop_after_attempt(3))`` instead of
+    ``@retry(stop=stop_after_attempt(3))``) now raises ``TypeError`` at
+    decoration time. Previously the strategy was treated as the function to
+    retry: retry and stop strategies made the decorator loop forever (retry
+    strategies only emitted a ``UserWarning`` first), and wait strategies
+    silently replaced the decorated function with a number.
