@@ -1,0 +1,5 @@
+fixes:
+  - |
+    Fix ``enabled=False`` (including via ``retry_with(enabled=False)``) raising
+    ``TypeError`` for a synchronous function combined with an async ``sleep``
+    callable: the function is now called directly, as documented.

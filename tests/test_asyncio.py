@@ -658,5 +658,42 @@ class TestSyncFunctionWithAsyncSleep(unittest.TestCase):
         assert mock_sleep.await_count == 2
 
 
+class TestSyncFunctionWithAsyncSleepDisabled(unittest.TestCase):
+    @asynctest
+    async def test_disabled_sync_function_with_async_sleep(self) -> None:
+        """enabled=False calls a sync function directly, even with async sleep."""
+
+        async def asleep(_seconds: float) -> None:
+            pass
+
+        @retry(sleep=asleep, enabled=False, stop=stop_after_attempt(3))
+        def sync_function() -> int:
+            return 42
+
+        assert await sync_function() == 42
+
+        @retry(sleep=asleep, stop=stop_after_attempt(3))
+        def sync_function2() -> int:
+            return 42
+
+        assert await sync_function2.retry_with(enabled=False)() == 42
+
+    @asynctest
+    async def test_disabled_sync_function_returning_coroutine(self) -> None:
+        """enabled=False awaits a coroutine returned by a sync function."""
+
+        async def asleep(_seconds: float) -> None:
+            pass
+
+        async def fetch() -> int:
+            return 42
+
+        @retry(sleep=asleep, enabled=False, stop=stop_after_attempt(3))
+        def sync_wrapper() -> Any:
+            return fetch()
+
+        assert await sync_wrapper() == 42
+
+
 if __name__ == "__main__":
     unittest.main()
