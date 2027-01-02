@@ -420,6 +420,14 @@ class BaseRetrying(ABC):
         self.statistics["idle_for"] = 0
         self.statistics["delay_since_first_attempt"] = 0
 
+    def _record_sleep(self, retry_state: "RetryCallState", sleep: float) -> None:
+        # idle_for is documented as time spent sleeping, so it is only
+        # credited once the sleep has actually happened. Crediting it when
+        # the sleep is scheduled would overstate it in before_sleep
+        # callbacks and when the sleep is interrupted.
+        retry_state.idle_for += sleep
+        self.statistics["idle_for"] = self.statistics.get("idle_for", 0) + sleep
+
     def _add_action_func(self, fn: t.Callable[..., t.Any]) -> None:
         self.iter_state.actions.append(fn)
 
@@ -488,8 +496,6 @@ class BaseRetrying(ABC):
         def next_action(rs: "RetryCallState") -> None:
             sleep = rs.upcoming_sleep
             rs.next_action = RetryAction(sleep)
-            rs.idle_for += sleep
-            self.statistics["idle_for"] += sleep
             self.statistics["attempt_number"] += 1
 
         self._add_action_func(next_action)
@@ -517,6 +523,7 @@ class BaseRetrying(ABC):
             elif isinstance(do, DoSleep):
                 retry_state.prepare_for_next_attempt()
                 self.sleep(do)
+                self._record_sleep(retry_state, do)
             else:
                 break
 
@@ -558,6 +565,7 @@ class Retrying(BaseRetrying):
             elif isinstance(do, DoSleep):
                 retry_state.prepare_for_next_attempt()
                 self.sleep(do)
+                self._record_sleep(retry_state, do)
             else:
                 return do  # type: ignore[no-any-return]
 

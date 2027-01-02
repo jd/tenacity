@@ -137,6 +137,7 @@ class AsyncRetrying(BaseRetrying):
             elif isinstance(do, DoSleep):
                 retry_state.prepare_for_next_attempt()
                 await self.sleep(do)  # type: ignore[misc]
+                self._record_sleep(retry_state, do)
             else:
                 return do  # type: ignore[no-any-return]
 
@@ -204,6 +205,7 @@ class AsyncRetrying(BaseRetrying):
             if isinstance(do, DoSleep):
                 self._retry_state.prepare_for_next_attempt()
                 await self.sleep(do)  # type: ignore[misc]
+                self._record_sleep(self._retry_state, do)
             else:
                 raise StopAsyncIteration
 

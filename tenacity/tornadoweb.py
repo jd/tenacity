@@ -60,5 +60,6 @@ class TornadoRetrying(BaseRetrying):
             elif isinstance(do, DoSleep):
                 retry_state.prepare_for_next_attempt()
                 yield self.sleep(do)
+                self._record_sleep(retry_state, do)
             else:
                 raise gen.Return(do)
