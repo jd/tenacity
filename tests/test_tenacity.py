@@ -975,6 +975,34 @@ class TestRetryConditions(unittest.TestCase):
         self.assertRaises(UnderlyingError, r, _r)
         self.assertEqual(5, r.statistics["attempt_number"])
 
+    def test_retry_try_again_reraise_ignores_outer_exception(self) -> None:
+        def _r() -> None:
+            raise tenacity.TryAgain
+
+        r = Retrying(stop=tenacity.stop_after_attempt(2), reraise=True)
+        try:
+            raise KeyError("unrelated")
+        except KeyError:
+            self.assertRaises(tenacity.TryAgain, r, _r)
+
+    def test_retry_try_again_reraise_keeps_falsy_explicit_cause(self) -> None:
+        class QuietError(Exception):
+            def __bool__(self) -> bool:
+                return False
+
+        outer = QuietError()
+
+        def _r() -> None:
+            raise tenacity.TryAgain from outer
+
+        r = Retrying(stop=tenacity.stop_after_attempt(2), reraise=True)
+        try:
+            raise outer
+        except QuietError:
+            with self.assertRaises(QuietError) as caught:
+                r(_r)
+            self.assertIs(caught.exception, outer)
+
     def test_retry_try_again_forever_reraise(self) -> None:
         def _r() -> None:
             raise tenacity.TryAgain

@@ -1,0 +1,9 @@
+---
+fixes:
+  - |
+    With ``reraise=True``, a function that raises a bare ``TryAgain`` while
+    the caller is handling another exception no longer surfaces that
+    unrelated exception. The implicit ``__context__`` of ``TryAgain`` is now
+    ignored when it is the exception currently being handled; an explicit
+    ``raise TryAgain from exc`` and an exception handled inside the retried
+    function are still unwrapped as before.
