@@ -14,6 +14,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 import abc
+import inspect
 import typing
 
 from tenacity import _utils
@@ -32,36 +33,89 @@ class stop_base(abc.ABC):
     def __call__(self, retry_state: "RetryCallState") -> bool:
         pass
 
-    def __and__(self, other: "stop_base") -> "stop_all":
+    def __and__(self, other: "_StopCallableT") -> "stop_all":
         return stop_all(self, other)
 
-    def __or__(self, other: "stop_base") -> "stop_any":
+    def __rand__(self, other: "_StopCallableT") -> "stop_all":
+        return stop_all(other, self)
+
+    def __or__(self, other: "_StopCallableT") -> "stop_any":
         return stop_any(self, other)
+
+    def __ror__(self, other: "_StopCallableT") -> "stop_any":
+        return stop_any(other, self)
 
 
 StopBaseT = stop_base | typing.Callable[["RetryCallState"], bool]
+_StopCallableT = (
+    stop_base | typing.Callable[["RetryCallState"], bool | typing.Awaitable[bool]]
+)
 
 
 class stop_any(stop_base):
     """Stop if any of the stop condition is valid."""
 
-    def __init__(self, *stops: stop_base) -> None:
+    def __init__(self, *stops: _StopCallableT) -> None:
         self.stops = stops
 
     @override
     def __call__(self, retry_state: "RetryCallState") -> bool:
-        return any(x(retry_state) for x in self.stops)
+        for i, stop in enumerate(self.stops):
+            result = stop(retry_state)
+            if inspect.isawaitable(result):
+                return _await_stop_any(result, self.stops[i + 1 :], retry_state)  # type: ignore[return-value]
+            if result:
+                return True
+        return False
 
 
 class stop_all(stop_base):
     """Stop if all the stop conditions are valid."""
 
-    def __init__(self, *stops: stop_base) -> None:
+    def __init__(self, *stops: _StopCallableT) -> None:
         self.stops = stops
 
     @override
     def __call__(self, retry_state: "RetryCallState") -> bool:
-        return all(x(retry_state) for x in self.stops)
+        for i, stop in enumerate(self.stops):
+            result = stop(retry_state)
+            if inspect.isawaitable(result):
+                return _await_stop_all(result, self.stops[i + 1 :], retry_state)  # type: ignore[return-value]
+            if not result:
+                return False
+        return True
+
+
+async def _await_stop_any(
+    first: typing.Awaitable[bool],
+    rest: tuple[_StopCallableT, ...],
+    retry_state: "RetryCallState",
+) -> bool:
+    if await first:
+        return True
+    for stop in rest:
+        result = stop(retry_state)
+        if inspect.isawaitable(result):
+            result = await result
+        if result:
+            return True
+    return False
+
+
+async def _await_stop_all(
+    first: typing.Awaitable[bool],
+    rest: tuple[_StopCallableT, ...],
+    retry_state: "RetryCallState",
+) -> bool:
+    if not await first:
+        return False
+    for stop in rest:
+        result = stop(retry_state)
+        if inspect.isawaitable(result):
+            result = await result
+        if not result:
+            return False
+    return True
 
 
 class _stop_never(stop_base):

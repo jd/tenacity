@@ -1,0 +1,7 @@
+---
+fixes:
+  - |
+    Async stop callables now work with ``|``, ``&``, ``stop_any``, and
+    ``stop_all``. Combined stop strategies await async members, preserve
+    short-circuit evaluation, and accept a plain callable on either side of
+    the operator.

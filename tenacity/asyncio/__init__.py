@@ -16,6 +16,7 @@
 # limitations under the License.
 
 import functools
+import inspect
 import sys
 import typing as t
 
@@ -78,7 +79,9 @@ class AsyncRetrying(BaseRetrying):
         sleep: t.Callable[
             [int | float], t.Awaitable[None] | None
         ] = _portable_async_sleep,
-        stop: "StopBaseT" = tenacity.stop.stop_never,
+        stop: "StopBaseT | t.Callable[[RetryCallState], t.Awaitable[bool]]" = (
+            tenacity.stop.stop_never
+        ),
         wait: "WaitBaseT" = tenacity.wait.wait_none(),
         retry: "SyncRetryBaseT | RetryBaseT" = tenacity.retry_if_exception_type(),
         before: t.Callable[
@@ -96,7 +99,7 @@ class AsyncRetrying(BaseRetrying):
     ) -> None:
         super().__init__(
             sleep=sleep,  # type: ignore[arg-type]
-            stop=stop,
+            stop=stop,  # type: ignore[arg-type]
             wait=wait,
             retry=retry,  # type: ignore[arg-type]
             before=before,  # type: ignore[arg-type]
@@ -159,9 +162,11 @@ class AsyncRetrying(BaseRetrying):
     @override
     async def _run_stop(self, retry_state: "RetryCallState") -> None:  # type: ignore[override]
         self.statistics["delay_since_first_attempt"] = retry_state.seconds_since_start
-        self.iter_state.stop_run_result = await _utils.wrap_to_async_func(self.stop)(
-            retry_state
-        )
+        stop_result = await _utils.wrap_to_async_func(self.stop)(retry_state)
+        if inspect.isawaitable(stop_result):
+            # a combined stop strategy handed back the awaitable of an async member
+            stop_result = await stop_result
+        self.iter_state.stop_run_result = stop_result
 
     @override
     async def iter(self, retry_state: "RetryCallState") -> DoAttempt | DoSleep | t.Any:
