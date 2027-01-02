@@ -130,6 +130,42 @@ class TestRetryingName(unittest.TestCase):
         r = Retrying(name="original")
         assert str(r.copy(name="overridden")) == "overridden"
 
+    def test_copy_subclass_without_newer_parameters(self) -> None:
+        """Subclasses may list the parameters without ``name`` and ``enabled``."""
+
+        class CustomRetrying(Retrying):
+            def __init__(
+                self,
+                sleep: typing.Any = tenacity.nap.sleep,
+                stop: typing.Any = tenacity.stop_after_attempt(2),
+                wait: typing.Any = tenacity.wait_none(),
+                retry: typing.Any = tenacity.retry_if_exception_type(),
+                before: typing.Any = tenacity.before_nothing,
+                after: typing.Any = tenacity.after_nothing,
+                before_sleep: typing.Any = None,
+                reraise: bool = False,
+                retry_error_cls: type[RetryError] = RetryError,
+                retry_error_callback: typing.Any = None,
+            ) -> None:
+                super().__init__(
+                    sleep=sleep,
+                    stop=stop,
+                    wait=wait,
+                    retry=retry,
+                    before=before,
+                    after=after,
+                    before_sleep=before_sleep,
+                    reraise=reraise,
+                    retry_error_cls=retry_error_cls,
+                    retry_error_callback=retry_error_callback,
+                )
+
+        assert CustomRetrying().wraps(lambda: "ok")() == "ok"
+        copy = CustomRetrying().copy(name="my_block", enabled=False)
+        assert str(copy) == "my_block"
+        assert str(copy.copy()) == "my_block"
+        assert copy.copy().enabled is False
+
     def test_get_fn_name_decorator(self) -> None:
         """get_fn_name() returns the function's qualified name when used as decorator."""
         captured: list[RetryCallState] = []

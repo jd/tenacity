@@ -1,0 +1,6 @@
+---
+fixes:
+  - |
+    Calling a function decorated with a ``Retrying`` or ``AsyncRetrying``
+    subclass no longer raises ``TypeError`` when the ``__init__`` of the
+    subclass does not accept the newer ``name`` and ``enabled`` parameters.
