@@ -289,12 +289,9 @@ exception:
 Error Handling
 ~~~~~~~~~~~~~~
 
-Normally when your function fails its final time (and will not be retried again based on your settings),
-a `RetryError` is raised. The exception your code encountered will be shown somewhere in the *middle*
-of the stack trace.
-
-If you would rather see the exception your code encountered at the *end* of the stack trace (where it
-is most visible), you can set `reraise=True`.
+When a stop condition ends the retries, Tenacity raises ``RetryError`` by
+default. If the last attempt raised an exception, set ``reraise=True`` to
+catch that exception directly and see it at the end of the traceback.
 
 .. testcode::
 
@@ -304,9 +301,38 @@ is most visible), you can set `reraise=True`.
 
     try:
         raise_my_exception()
-    except MyException:
-        # timed out retrying
-        pass
+    except MyException as exc:
+        print(exc)
+
+.. testoutput::
+
+    Fail
+
+What if you reach the attempt limit and the return value still matches the retry
+predicate? In that case there is no exception to re-raise, so even with
+``reraise=True`` you get ``RetryError``. Use ``last_attempt.result()`` to
+inspect the value without calling the function again.
+
+.. testcode::
+
+    @retry(retry=retry_if_result(lambda status: status == "pending"),
+           stop=stop_after_attempt(3), reraise=True)
+    def get_status():
+        return "pending"
+
+    try:
+        get_status()
+    except RetryError as exc:
+        print(exc.last_attempt.attempt_number, exc.last_attempt.result())
+
+.. testoutput::
+
+    3 pending
+
+If you handle both outcomes with the default ``reraise=False``, check
+``exc.last_attempt.failed`` first. When it is true, use
+``exc.last_attempt.exception()`` to inspect the exception. Calling
+``result()`` in that case raises it.
 
 Before and After Retry, and Logging
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
