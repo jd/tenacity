@@ -1,0 +1,3 @@
+fixes:
+  - Clarify how to inspect the last attempt when retries are exhausted
+    after an exception or a rejected return value.
