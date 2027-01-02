@@ -20,11 +20,23 @@ def test_is_coroutine_callable() -> None:
 
     lambda_fn = lambda: None  # noqa: E731
 
+    class FalsyAsyncClass:
+        def __bool__(self) -> bool:
+            return False
+
+        async def __call__(self) -> None:
+            pass
+
     partial_async_func = functools.partial(async_func)
     partial_sync_func = functools.partial(sync_func)
     partial_async_class = functools.partial(AsyncClass().__call__)
     partial_sync_class = functools.partial(SyncClass().__call__)
     partial_lambda_fn = functools.partial(lambda_fn)
+    # A partial of a callable instance (not of its bound `__call__`).
+    partial_async_instance = functools.partial(AsyncClass())
+    partial_sync_instance = functools.partial(SyncClass())
+    partial_partial_async_instance = functools.partial(partial_async_instance)
+    partial_falsy_async_instance = functools.partial(FalsyAsyncClass())
 
     assert _utils.is_coroutine_callable(async_func) is True
     assert _utils.is_coroutine_callable(sync_func) is False
@@ -39,6 +51,10 @@ def test_is_coroutine_callable() -> None:
     assert _utils.is_coroutine_callable(partial_async_class) is True
     assert _utils.is_coroutine_callable(partial_sync_class) is False
     assert _utils.is_coroutine_callable(partial_lambda_fn) is False
+    assert _utils.is_coroutine_callable(partial_async_instance) is True
+    assert _utils.is_coroutine_callable(partial_sync_instance) is False
+    assert _utils.is_coroutine_callable(partial_partial_async_instance) is True
+    assert _utils.is_coroutine_callable(partial_falsy_async_instance) is True
 
 
 def test_find_ordinal() -> None:

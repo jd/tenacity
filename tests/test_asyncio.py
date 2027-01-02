@@ -16,7 +16,7 @@ import asyncio
 import inspect
 import unittest
 from collections.abc import Callable, Coroutine
-from functools import wraps
+from functools import partial, wraps
 from typing import Any, TypeVar
 from unittest import mock
 
@@ -656,6 +656,27 @@ class TestSyncFunctionWithAsyncSleep(unittest.TestCase):
         result = await sync_function()
         assert result is True
         assert mock_sleep.await_count == 2
+
+
+class TestPartialAsyncCallableInstance(unittest.TestCase):
+    @asynctest
+    async def test_partial_of_async_callable_instance_is_retried(self) -> None:
+        """`partial(obj)` with an async `obj.__call__` uses AsyncRetrying.
+
+        Previously it was detected as synchronous, so the wrapper returned
+        the raw coroutine and the first failure propagated with no retries.
+        """
+        thing = NoIOErrorAfterCount(3)
+
+        class AsyncCallable:
+            async def __call__(self) -> bool:
+                return bool(thing.go())
+
+        wrapped = retry(stop=stop_after_attempt(5))(partial(AsyncCallable()))
+
+        assert inspect.iscoroutinefunction(wrapped)
+        assert await wrapped() is True
+        assert thing.counter == 3
 
 
 if __name__ == "__main__":
