@@ -378,6 +378,25 @@ class TestContextManager(unittest.TestCase):
                 await retrying(_test)
 
     @asynctest
+    async def test_try_again_reraise_keeps_falsy_explicit_cause(self) -> None:
+        class QuietError(Exception):
+            def __bool__(self) -> bool:
+                return False
+
+        outer = QuietError()
+
+        async def _test() -> None:
+            raise tenacity.TryAgain from outer
+
+        retrying = AsyncRetrying(stop=stop_after_attempt(2), reraise=True)
+        try:
+            raise outer
+        except QuietError:
+            with pytest.raises(QuietError) as caught:
+                await retrying(_test)
+            assert caught.value is outer
+
+    @asynctest
     async def test_sleeps(self) -> None:
         start = current_time_ms()
         try:
